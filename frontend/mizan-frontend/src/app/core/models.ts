@@ -52,24 +52,58 @@ export interface Dashboard {
 
 export type GenerationSource = 'GROQ' | 'GEMINI' | 'DETERMINISTIC_FALLBACK';
 
+export interface FinancialPeriod {
+  start: string;
+  end: string;
+  cadence: 'week' | 'month' | 'custom';
+}
+
+export interface FinancialEvidence {
+  evidence_id: string;
+  metric: string;
+  period: FinancialPeriod;
+  reference_period: FinancialPeriod | null;
+  category: string | null;
+  value: number | string;
+  unit: 'millimes' | 'percent' | 'count' | 'days' | 'ratio';
+}
+
+export interface FinancialStatement {
+  kind: 'OBSERVED_FACT' | 'USER_ASSUMPTION' | 'SIMULATED_RESULT' | 'USER_DECLARATION'
+    | 'POSSIBLE_HYPOTHESIS' | 'MISSING_INFORMATION' | 'RECOMMENDED_ACTION';
+  text: string;
+  evidence_refs: string[];
+}
+
 export interface FinancialInsight {
   insight_id: string;
   title: string;
   diagnosis: string;
+  severity: 'INFO' | 'ATTENTION' | 'WARNING';
+  evidence_quality: 'SUFFICIENT' | 'LIMITED' | 'INSUFFICIENT';
+  observed_facts: FinancialStatement[];
+  hypotheses: FinancialStatement[];
+  missing_information: FinancialStatement[];
+  recommended_actions: FinancialStatement[];
+  clarifying_question: string | null;
   generation_source: GenerationSource;
-  recommended_actions: { text: string }[];
 }
 
 export interface MonitorReport {
   summary: string;
   insights: FinancialInsight[];
+  evidence: FinancialEvidence[];
   limitations: string[];
 }
 
 export interface AdvisorReport {
   answer: string;
   follow_up_question: string | null;
-  recommended_actions: { text: string }[];
+  observed_facts: FinancialStatement[];
+  user_assumptions: FinancialStatement[];
+  simulated_results: FinancialStatement[];
+  recommended_actions: FinancialStatement[];
+  limitations: string[];
   generation_source: GenerationSource;
   interpretation_status: 'NOT_REQUESTED' | 'ACCEPTED' | 'FALLBACK';
   scenario: { kind: 'SCENARIO'; calculation_source: 'DETERMINISTIC' } | null;

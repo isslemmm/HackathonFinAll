@@ -1,0 +1,15 @@
+.controls { align-items: flex-start; }
+.controls app-reporting-period { flex: 1 1 13rem; max-width: 22rem; }
+.controls button { margin-top: 1.75rem; }
+.controls + * { margin-top: 1.25rem; }
+.metrics { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.amount { color: var(--color-forest); font-size: 1.65rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.burgundy .amount { color: var(--color-burgundy); }
+.metrics p:last-child, .insight p:last-child, .insight ul, .limitations ul { margin-bottom: 0; }
+.insight h3 { margin: 0; }
+.question { background: var(--color-surface-2); border-radius: var(--radius-sm); padding: .65rem .85rem; }
+.limitations summary { color: var(--color-heading); cursor: pointer; font-weight: 600; }
+@media (max-width: 540px) {
+  .controls button { margin-top: 0; }
+  .controls app-reporting-period { max-width: none; }
+}

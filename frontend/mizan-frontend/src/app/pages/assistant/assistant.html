@@ -1,0 +1,91 @@
+<div class="container page">
+  <div class="page-head">
+    <h1>Assistant financier</h1>
+    <p>Pose tes questions sur ton activité et explore différents scénarios financiers.</p>
+  </div>
+
+  <section class="card stack chat" aria-label="Assistant financier">
+    <div class="row period">
+      <app-reporting-period [month]="month()" [locked]="pending() !== null" (monthChange)="selectMonth($event)" />
+      <p class="small muted">Changer de mois ouvre une nouvelle conversation.</p>
+    </div>
+
+    @if (!exchanges().length && !pending()) {
+      <section class="suggestions" aria-labelledby="suggestions-title">
+        <h2 id="suggestions-title">Idées de questions</h2>
+        <div class="row">
+          @for (question of suggestions; track question) {
+            <button type="button" class="btn btn-outline btn-sm" (click)="suggest(question)">{{ question }}</button>
+          }
+        </div>
+      </section>
+    }
+
+    <div #conversation class="conversation" role="log" aria-label="Conversation" aria-relevant="additions">
+      @for (exchange of exchanges(); track $index) {
+        <article class="bubble merchant" aria-label="Toi">
+          <span class="speaker">Toi</span>
+          <p>{{ exchange.question }}</p>
+        </article>
+        <article class="bubble advisor" aria-label="Assistant">
+          <span class="speaker">Assistant</span>
+          @if (exchange.reply.scenario) {
+            <span class="badge badge-declared">Simulation</span>
+          }
+          <p>{{ exchange.reply.answer }}</p>
+          @if (exchange.reply.scenario) {
+            <section><h3>Données enregistrées</h3>
+              <ul>@for (fact of exchange.reply.observed_facts; track $index) { <li>{{ fact.text }}</li> }</ul>
+            </section>
+            <section><h3>Hypothèse du commerçant</h3>
+              <ul>@for (assumption of exchange.reply.user_assumptions; track $index) { <li>{{ assumption.text }}</li> }</ul>
+            </section>
+            <section><h3>Résultat simulé</h3>
+              <ul>@for (result of exchange.reply.simulated_results; track $index) { <li>{{ result.text }}</li> }</ul>
+            </section>
+          }
+          @if (exchange.reply.recommended_actions.length) {
+            <section><h3>Actions recommandées</h3>
+              <ul>@for (action of exchange.reply.recommended_actions; track $index) { <li>{{ action.text }}</li> }</ul>
+            </section>
+          }
+          @if (exchange.reply.follow_up_question) {
+            <p><strong>Pour aller plus loin</strong> {{ exchange.reply.follow_up_question }}</p>
+          }
+          @if (exchange.reply.limitations.length) {
+            <details>
+              <summary>Limites de la réponse</summary>
+              <ul>@for (limitation of exchange.reply.limitations; track $index) { <li>{{ limitation }}</li> }</ul>
+            </details>
+          }
+          @if (exchange.reply.generation_source === 'GROQ') {
+            <small class="muted">Interprétation Groq</small>
+          } @else if (exchange.reply.generation_source === 'GEMINI') {
+            <small class="muted">Interprétation Gemini</small>
+          } @else if (exchange.reply.interpretation_status === 'FALLBACK') {
+            <small class="muted">Analyse déterministe</small>
+          }
+        </article>
+      }
+      @if (pending(); as question) {
+        <article class="bubble merchant" aria-label="Toi">
+          <span class="speaker">Toi</span>
+          <p>{{ question }}</p>
+        </article>
+        <p class="muted" role="status"><span class="spinner" aria-hidden="true"></span> Réponse en cours…</p>
+      }
+    </div>
+
+    @if (error()) { <p class="alert alert-error" role="alert">{{ error() }}</p> }
+
+    <form class="composer" (ngSubmit)="send()">
+      <div class="field">
+        <label for="assistantQuestion">Ta question</label>
+        <textarea id="assistantQuestion" class="textarea" maxlength="1000" name="question" rows="2"
+                  [ngModel]="draft()" (ngModelChange)="draft.set($event)" [readOnly]="pending() !== null"
+                  (keydown.enter)="sendOnEnter($event)"></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary" [disabled]="!canSend()">Envoyer</button>
+    </form>
+  </section>
+</div>

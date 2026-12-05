@@ -11,14 +11,16 @@
 
     <nav id="main-nav" [class.open]="open()" aria-label="Navigation principale">
       @if (auth.isLoggedIn()) {
-        <a routerLink="/saisie" routerLinkActive="active" (click)="close()">Saisie</a>
-        <a routerLink="/dashboard" routerLinkActive="active" (click)="close()">Tableau de bord</a>
-        <a routerLink="/transactions" routerLinkActive="active" (click)="close()">Transactions</a>
+        <a routerLink="/saisie" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="close()">Saisie</a>
+        <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="close()">Tableau de bord</a>
+        <a routerLink="/monitor" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="close()">Monitor</a>
+        <a routerLink="/assistant" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="close()">Assistant</a>
+        <a routerLink="/transactions" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="close()">Transactions</a>
         <span class="who">{{ auth.merchant()?.fullName }}</span>
         <button type="button" class="btn btn-outline btn-sm" (click)="logout()">Se déconnecter</button>
       } @else {
-        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="close()">Accueil</a>
-        <a routerLink="/inscription" routerLinkActive="active" (click)="close()">S'inscrire</a>
+        <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }" (click)="close()">Accueil</a>
+        <a routerLink="/inscription" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="close()">S'inscrire</a>
         <a routerLink="/connexion" class="btn btn-primary btn-sm" (click)="close()">Se connecter →</a>
       }
     </nav>

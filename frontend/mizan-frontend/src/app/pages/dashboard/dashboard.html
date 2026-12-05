@@ -67,58 +67,6 @@
       </div>
     }
 
-    <section class="card stack financial-ai" aria-labelledby="financial-title">
-      <h2 id="financial-title">Analyse financière</h2>
-      <div class="row">
-        <div class="field">
-          <label for="analysisMonth">Mois à analyser</label>
-          <input id="analysisMonth" class="input" type="month" [max]="currentMonth" min="1900-01"
-                 [ngModel]="analysisMonth()" (ngModelChange)="selectMonth($event)" [disabled]="analysisBusy()" />
-        </div>
-        <button type="button" class="btn btn-secondary" (click)="analyze()" [disabled]="analysisBusy() || !analysisMonth()">
-          @if (monitorLoading()) { Analyse du bilan… } @else { Analyser mon activité }
-        </button>
-      </div>
-      @if (monitorError()) { <p class="alert alert-error" role="alert">{{ monitorError() }}</p> }
-      @if (monitor(); as report) {
-        <div class="stack" aria-live="polite">
-          <p>{{ report.summary }}</p>
-          @for (insight of report.insights; track insight.insight_id) {
-            <div>
-              <h3>{{ insight.title }}</h3>
-              <p>{{ insight.diagnosis }}</p>
-              @for (action of insight.recommended_actions; track $index) { <p class="muted">{{ action.text }}</p> }
-            </div>
-          }
-          @if (report.limitations.length) {
-            <details><summary>Limites de l’analyse</summary>
-              <ul>@for (limitation of report.limitations; track $index) { <li>{{ limitation }}</li> }</ul>
-            </details>
-          }
-        </div>
-      }
-
-      <form class="stack" (ngSubmit)="ask()">
-        <div class="field">
-          <label for="advisorQuestion">Question au conseiller financier</label>
-          <textarea id="advisorQuestion" class="textarea" maxlength="1000" name="question"
-                    [ngModel]="question()" (ngModelChange)="question.set($event)" [disabled]="analysisBusy()"></textarea>
-        </div>
-        <button type="submit" class="btn btn-secondary" [disabled]="analysisBusy() || !analysisMonth() || !question().trim()">
-          @if (advisorLoading()) { Réponse en cours… } @else { Poser ma question }
-        </button>
-      </form>
-      @if (advisorError()) { <p class="alert alert-error" role="alert">{{ advisorError() }}</p> }
-      @if (advisor(); as advice) {
-        <div class="stack" aria-live="polite">
-          @if (advice.scenario) { <span class="badge badge-declared">Simulation</span> }
-          <p>{{ advice.answer }}</p>
-          @for (action of advice.recommended_actions; track $index) { <p class="muted">{{ action.text }}</p> }
-          @if (advice.follow_up_question) { <p>{{ advice.follow_up_question }}</p> }
-        </div>
-      }
-    </section>
-
     <section class="card passport card-accent gold">
       <div>
         <h2>Mon passeport financier</h2>

@@ -67,3 +67,17 @@ export function errorMessage(e: unknown, fallback = 'Une erreur est survenue. R�
   if (e.status === 400 || e.status === 422) return 'Vérifie les informations saisies.';
   return fallback;
 }
+
+
+export function financialError(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 401) return 'Ta session a expiré. Reconnecte-toi pour continuer.';
+    if (error.status === 403) return 'Tu n’as pas accès à cette analyse.';
+    if (error.status === 400 || error.status === 422) return 'Vérifie le mois, la question ou les données demandées.';
+    if (error.status === 502 || error.status === 503 || error.status === 504) {
+      return 'Le service d’analyse est temporairement indisponible. Réessaie dans un instant.';
+    }
+    if (error.status === 0) return 'Impossible de joindre MIZAN. Vérifie la connexion au serveur.';
+  }
+  return 'Impossible de terminer la demande. Réessaie dans un instant.';
+}

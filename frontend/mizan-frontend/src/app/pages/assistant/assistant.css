@@ -1,0 +1,28 @@
+.chat { max-width: 56rem; }
+.period { align-items: end; }
+.period p { margin: 0 0 .15rem; }
+.suggestions h2 { font-size: 1.1rem; }
+.suggestions .btn { white-space: normal; text-align: start; }
+.conversation { display: flex; flex-direction: column; gap: .85rem; max-height: min(62vh, 42rem);
+  overflow-y: auto; padding: .3rem; }
+.conversation:empty { display: none; }
+.bubble { width: fit-content; max-width: min(85%, 46rem); padding: .85rem 1rem; border: 1px solid var(--color-border);
+  border-radius: var(--radius); overflow-wrap: anywhere; }
+.merchant { align-self: flex-end; background: var(--color-forest); color: var(--color-cream); border-color: var(--color-forest); }
+.advisor { align-self: flex-start; background: var(--color-surface-2); }
+.speaker { display: inline-block; font-size: .8rem; font-weight: 700; margin-inline-end: .65rem; }
+.bubble p { margin: .35rem 0 0; white-space: pre-wrap; }
+.bubble h3 { font-size: .95rem; margin: .7rem 0 .2rem; }
+.bubble ul { margin: .1rem 0 .25rem; padding-inline-start: 1.3rem; }
+.bubble details { margin-top: .6rem; font-size: .9rem; }
+.bubble summary { cursor: pointer; color: var(--color-heading); }
+.composer { display: flex; align-items: end; gap: .75rem; }
+.composer .field { flex: 1; min-width: 0; }
+.composer .textarea { min-height: 64px; }
+@media (max-width: 540px) {
+  .chat { padding: 1rem; }
+  .bubble { max-width: 100%; }
+  .merchant { max-width: 94%; }
+  .composer { align-items: stretch; flex-direction: column; }
+  .composer button { align-self: end; }
+}

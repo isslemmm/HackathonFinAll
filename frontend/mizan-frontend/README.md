@@ -10,7 +10,7 @@ The existing MIZAN pages use Angular 22 and the API at `http://localhost:8081`. 
 
 Create a merchant in **Inscription** or sign in with an existing account. Registration creates the user and business through Spring Boot and opens the dashboard with the JWT from that response. **Saisie** opens the editable transaction draft. Select a category, enter an amount in TND, and confirm. The transaction list reloads from Spring Boot after confirmation. Acknowledged rows are removed from the draft as they are saved. If the outcome of a request is unclear, consult the ledger before re-entering the affected transaction.
 
-On the dashboard, choose a month in **Analyse financière**. **Analyser mon activité** calls the Monitor, and **Poser ma question** sends an Advisor request for the same period. The Advisor keeps up to six recent turns for that month during the dashboard session. These requests use the merchant ledger assembled by Spring Boot.
+Open **Monitor** in the authenticated top navigation, select a reporting month, and review the recorded figures and findings. Open **Assistant** to discuss a month and run financial scenarios. It keeps up to six prior conversation turns for the active month in memory. Both pages default to the previous completed month and use the merchant ledger assembled by Spring Boot.
 
 Transaction entry is manual. The Financial Advisor answers questions about recorded transactions, and the financial passport remains unavailable until its backend service is activated.
 

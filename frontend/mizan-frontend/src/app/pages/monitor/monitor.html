@@ -1,0 +1,98 @@
+<div class="container page">
+  <div class="page-head">
+    <h1>Santé financière</h1>
+    <p>Comprends l’évolution de ton activité et identifie les points qui méritent ton attention.</p>
+  </div>
+
+  <form class="card row controls" (submit)="$event.preventDefault(); analyze()">
+    <app-reporting-period [month]="month()" [locked]="loading()" (monthChange)="selectMonth($event)" />
+    <button type="submit" class="btn btn-primary" [disabled]="loading() || !validMonth()">
+      @if (loading()) { Analyse en cours… } @else { Analyser mon activité }
+    </button>
+  </form>
+
+  @if (error()) {
+    <p class="alert alert-error" role="alert">{{ error() }}</p>
+  }
+  @if (loading()) {
+    <p class="muted" role="status"><span class="spinner" aria-hidden="true"></span> Analyse des écritures du mois…</p>
+  }
+
+  @if (report(); as result) {
+    <div class="stack results" aria-live="polite">
+      @if (noRecordedEntries()) {
+        <section class="card empty">
+          <h2>Aucune transaction enregistrée ce mois-ci</h2>
+          <p>Choisis un autre mois ou enregistre des transactions pour analyser tes écritures.</p>
+          <a class="btn btn-outline" routerLink="/saisie">Nouvelle saisie</a>
+        </section>
+      } @else {
+        <section aria-labelledby="overview-title" class="stack">
+          <h2 id="overview-title">Vue d’ensemble du mois</h2>
+          @if (metrics().length) {
+            <div class="metrics">
+              @for (metric of metrics(); track metric.code) {
+                <article class="card card-accent" [class.burgundy]="metric.accent === 'burgundy'" [class.gold]="metric.accent === 'gold'">
+                  <h3>{{ metric.label }}</h3>
+                  <p class="amount">{{ metric.total | tnd }}</p>
+                  @if (metric.change !== null && metric.comparedTo) {
+                    <p class="small muted">{{ metric.change | tnd: true }} par rapport à {{ metric.comparedTo }}</p>
+                  }
+                </article>
+              }
+            </div>
+          }
+          <p>{{ result.summary }}</p>
+        </section>
+
+        <section aria-labelledby="insight-title" class="stack">
+          <h2 id="insight-title">Points à examiner</h2>
+          @for (insight of result.insights; track insight.insight_id) {
+            <article class="card insight stack">
+              <div class="row between">
+                <h3>{{ insight.title }}</h3>
+                <div class="row badges">
+                  <span class="badge" [class.badge-in]="insight.severity === 'INFO'" [class.badge-review]="insight.severity !== 'INFO'">
+                    {{ severity[insight.severity] }}
+                  </span>
+                  @if (insight.evidence_quality !== 'SUFFICIENT') {
+                    <span class="badge badge-declared">{{ quality[insight.evidence_quality] }}</span>
+                  }
+                </div>
+              </div>
+              <p>{{ insight.diagnosis }}</p>
+              @if (insight.observed_facts.length) {
+                <div><h4>Faits observés</h4>
+                  <ul>@for (fact of insight.observed_facts; track $index) { <li>{{ fact.text }}</li> }</ul>
+                </div>
+              }
+              @if (insight.hypotheses.length) {
+                <div><h4>Explications possibles</h4>
+                  <ul>@for (hypothesis of insight.hypotheses; track $index) { <li>{{ hypothesis.text }}</li> }</ul>
+                </div>
+              }
+              @if (insight.recommended_actions.length) {
+                <div><h4>Actions recommandées</h4>
+                  <ul>@for (action of insight.recommended_actions; track $index) { <li>{{ action.text }}</li> }</ul>
+                </div>
+              }
+              @if (insight.clarifying_question) {
+                <p class="question"><strong>À préciser</strong> {{ insight.clarifying_question }}</p>
+              }
+              <p class="small muted">{{ source[insight.generation_source] }}</p>
+            </article>
+          } @empty {
+            <p class="muted">Aucun point à examiner n’a été relevé dans les données disponibles pour ce mois.</p>
+          }
+        </section>
+      }
+
+      @if (result.limitations.length) {
+        <details class="card limitations">
+          <summary>Limites de l’analyse</summary>
+          <ul>@for (limitation of result.limitations; track $index) { <li>{{ limitation }}</li> }</ul>
+        </details>
+      }
+    </div>
+  }
+</div>
