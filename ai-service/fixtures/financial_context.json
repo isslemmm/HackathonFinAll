@@ -1,0 +1,13 @@
+{
+  "fictional": true,
+  "business_activity": "Grocery store",
+  "country": "TN",
+  "currency": "TND",
+  "total_revenue_millimes": 8100000,
+  "total_expenses_millimes": 5720000,
+  "net_cash_flow_millimes": 2380000,
+  "stock_purchases_millimes": 5000000,
+  "transaction_count": 35,
+  "justified_transaction_count": 6,
+  "longest_recording_gap_days": 1
+}

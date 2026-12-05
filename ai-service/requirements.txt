@@ -1,0 +1,6 @@
+fastapi
+pydantic
+uvicorn
+httpx
+pytest
+python-dotenv
