@@ -1,0 +1,77 @@
+<div class="container page">
+  <div class="page-head row between">
+    <div><h1>Tableau de bord</h1><p>Tes chiffres, calculés à partir de ce que tu as confirmé.</p></div>
+    <a routerLink="/saisie" class="btn btn-primary">+ Nouvelle saisie</a>
+  </div>
+
+  @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
+
+  @if (loading()) {
+    <p class="muted"><span class="spinner" aria-hidden="true"></span> Chargement…</p>
+  } @else if (data(); as d) {
+    <div class="stats">
+      <article class="card card-accent stat">
+        <h2 class="stat-label">Total revenus</h2>
+        <p class="stat-value in">↑ {{ d.totalRevenusMillimes | tnd }}</p>
+      </article>
+      <article class="card card-accent burgundy stat">
+        <h2 class="stat-label">Total dépenses</h2>
+        <p class="stat-value out">↓ {{ d.totalDepensesMillimes | tnd }}</p>
+      </article>
+      <article class="card card-accent gold stat">
+        <h2 class="stat-label">Flux net</h2>
+        <p class="stat-value">{{ d.fluxNetMillimes | tnd: true }}</p>
+        <p class="small muted">Revenus moins dépenses</p>
+      </article>
+    </div>
+
+    @if (!hasData()) {
+      <div class="card empty" style="margin-top:1.5rem">
+        <h3>Pas encore de données</h3>
+        <p>Écris ta première journée pour voir apparaître tes graphiques.</p>
+        <a routerLink="/saisie" class="btn btn-primary">Commencer ma saisie →</a>
+      </div>
+    } @else {
+      <div class="charts">
+        <section class="card" aria-labelledby="t-month">
+          <h2 id="t-month">Revenus et dépenses par mois</h2>
+          <ul class="legend" aria-hidden="true">
+            <li><i class="sw sw-in"></i> Revenus</li><li><i class="sw sw-out"></i> Dépenses</li>
+          </ul>
+          <div class="bars">
+            @for (m of months(); track m.label) {
+              <div class="bar-group" [attr.aria-label]="m.label + ' : revenus ' + fmt(m.revenus) + ', dépenses ' + fmt(m.depenses)" role="img">
+                <div class="bar-pair">
+                  <div class="bar bar-in" [style.height.%]="barPct(m.revenus)"><span class="bar-val">{{ fmt(m.revenus) }}</span></div>
+                  <div class="bar bar-out" [style.height.%]="barPct(m.depenses)"><span class="bar-val">{{ fmt(m.depenses) }}</span></div>
+                </div>
+                <span class="bar-label">{{ m.label }}</span>
+              </div>
+            }
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="t-cat">
+          <h2 id="t-cat">Dépenses par catégorie</h2>
+          @for (c of categories(); track c.category) {
+            <div class="cat">
+              <div class="row between"><span>{{ c.category || 'Sans catégorie' }}</span><strong>{{ c.total | tnd }}</strong></div>
+              <div class="track"><div class="fill" [style.width.%]="c.pct"></div></div>
+            </div>
+          } @empty { <p class="muted">Aucune dépense enregistrée.</p> }
+        </section>
+      </div>
+    }
+
+    <section class="card passport card-accent gold">
+      <div>
+        <h2>Mon passeport financier</h2>
+        <p class="muted" style="margin:0">Un PDF de 4 pages avec ton activité déclarée et justifiée. Tu décides à qui le donner : MIZAN n'envoie rien automatiquement.</p>
+        @if (pdfError()) { <p class="error-text" role="alert" style="margin:.75rem 0 0">{{ pdfError() }}</p> }
+      </div>
+      <button type="button" class="btn btn-secondary" (click)="downloadPassport()" [disabled]="pdfLoading()">
+        @if (pdfLoading()) { <span class="spinner" aria-hidden="true"></span> Génération… } @else { Générer mon passeport }
+      </button>
+    </section>
+  }
+</div>

@@ -1,0 +1,4 @@
+.narrow { max-width: 760px; }
+.chip { font: inherit; font-size: .85rem; text-align: start; cursor: pointer; padding: .45rem .9rem; border-radius: var(--radius-pill);
+  border: 1.5px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-body-text); transition: border-color .15s, background .15s; }
+.chip:hover { border-color: var(--color-antique-gold); background: var(--color-surface-2); }

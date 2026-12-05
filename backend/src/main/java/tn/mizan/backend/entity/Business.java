@@ -16,7 +16,7 @@ public class Business {
     @Column(nullable = false, length = 60) private String governorate;
     @Column(length = 60) private String delegation;
     @Column(name = "activity_start_year", nullable = false) private Short activityStartYear;
-    @Column(name = "created_at", nullable = false) private LocalDateTime createdAt;
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false) private LocalDateTime createdAt;
     public Integer getId() { return id; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

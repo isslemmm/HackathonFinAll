@@ -14,7 +14,7 @@ public class User {
     private String email;
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime createdAt;
     @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
     private Business business;

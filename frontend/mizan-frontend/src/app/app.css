@@ -1,0 +1,6 @@
+:host { display: flex; flex-direction: column; min-height: 100vh; }
+main { flex: 1; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--color-forest); color: var(--color-cream); padding: .6rem 1rem; z-index: 50; }
+.skip:focus { left: 0; }
+.site-footer { padding-bottom: 1.5rem; text-align: center; }
+.site-footer p { max-width: 70ch; margin-inline: auto; }

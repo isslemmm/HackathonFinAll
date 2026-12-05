@@ -1,0 +1,41 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
+import { errorMessage } from '../../core/api.service';
+
+@Component({ selector: 'app-register', imports: [ReactiveFormsModule, RouterLink], templateUrl: './register.html', styleUrl: '../auth.css' })
+export class Register {
+  private fb = inject(FormBuilder);
+  private auth = inject(AuthService);
+  private router = inject(Router);
+
+  form = this.fb.nonNullable.group({
+    fullName: ['', [Validators.required, Validators.minLength(2)]],
+    businessName: ['', Validators.required],
+    activityType: ['', Validators.required],
+    governorate: ['', Validators.required],
+    delegation: [''],
+    activityStartYear: [new Date().getFullYear(), [Validators.required, Validators.min(1900), Validators.max(2100)]],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(6)]],
+  });
+  loading = signal(false);
+  error = signal('');
+
+  invalid(name: keyof typeof this.form.controls) { const c = this.form.controls[name]; return c.touched && c.invalid; }
+
+  submit() {
+    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    this.loading.set(true); this.error.set('');
+    const v = this.form.getRawValue();
+    this.auth.register(v).subscribe({
+      // Compte créé -> connexion automatique
+      next: () => this.auth.login(v.email, v.password).subscribe({
+        next: () => this.router.navigateByUrl('/dashboard'),
+        error: () => this.router.navigateByUrl('/connexion'),
+      }),
+      error: e => { this.error.set(errorMessage(e, "Inscription impossible. Cet email est peut-être déjà utilisé.")); this.loading.set(false); },
+    });
+  }
+}

@@ -1,0 +1,4 @@
+2026-11-17 11:04:37 0 [Note] Reading of all Master_info entries succeeded
+2026-11-17 11:04:37 0 [Note] Added new Master_info '' to hash table
+2026-11-17 11:04:37 0 [Note] c:\xampp1\mysql\bin\mysqld.exe: ready for connections.
+Version: '10.4.32-MariaDB'  socket: ''  port: 3306  mariadb.org binary distribution

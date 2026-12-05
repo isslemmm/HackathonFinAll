@@ -1,0 +1,152 @@
+2026-10-19 20:40:52 0 [Note] Reading of all Master_info entries succeeded
+2026-10-19 20:40:52 0 [Note] Added new Master_info '' to hash table
+2026-10-19 20:40:52 0 [Note] c:\xampp1\mysql\bin\mysqld.exe: ready for connections.
+Version: '10.4.32-MariaDB'  socket: ''  port: 3306  mariadb.org binary distribution
+2026-10-19 20:41:21 9 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:21 9 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:25 11 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:25 11 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:26 15 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:26 15 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:27 17 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:27 17 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:27 21 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:27 21 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:39 23 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:39 23 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:40 25 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:40 25 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:40 27 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:40 27 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:41:41 29 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:41:41 29 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=203, page number=0] log sequence number 6868116 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=203, page number=3] log sequence number 8276016 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=203, page number=1] log sequence number 6867786 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=234, page number=0] log sequence number 7675228 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=234, page number=3] log sequence number 7674160 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=234, page number=1] log sequence number 7674914 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=214, page number=0] log sequence number 7165187 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=214, page number=3] log sequence number 7164638 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=214, page number=1] log sequence number 7164857 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=227, page number=0] log sequence number 7501177 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=227, page number=1] log sequence number 7500863 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=224, page number=0] log sequence number 7433177 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=224, page number=1] log sequence number 7432863 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=246, page number=0] log sequence number 7958971 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=246, page number=3] log sequence number 8297968 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=246, page number=1] log sequence number 7958657 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=218, page number=0] log sequence number 7272707 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=218, page number=3] log sequence number 7271130 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=218, page number=1] log sequence number 7272377 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=208, page number=0] log sequence number 7014572 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=208, page number=3] log sequence number 8309653 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=208, page number=1] log sequence number 7014242 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=228, page number=0] log sequence number 7520608 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=228, page number=1] log sequence number 7520294 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=210, page number=0] log sequence number 7069323 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=210, page number=1] log sequence number 7068993 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=242, page number=0] log sequence number 7871469 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=242, page number=1] log sequence number 7871155 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=230, page number=0] log sequence number 7573090 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=230, page number=3] log sequence number 8310091 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=230, page number=1] log sequence number 7572760 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=244, page number=0] log sequence number 7916757 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=244, page number=1] log sequence number 7916427 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=215, page number=0] log sequence number 7183823 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=215, page number=3] log sequence number 7183274 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=215, page number=1] log sequence number 7183509 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=226, page number=0] log sequence number 7476914 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=226, page number=1] log sequence number 7476584 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=223, page number=0] log sequence number 7413114 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=223, page number=1] log sequence number 7412800 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=237, page number=0] log sequence number 7743056 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=237, page number=3] log sequence number 7742512 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=237, page number=1] log sequence number 7742726 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=236, page number=0] log sequence number 7721646 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=236, page number=3] log sequence number 7721102 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=236, page number=1] log sequence number 7721316 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=238, page number=0] log sequence number 7763912 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=238, page number=3] log sequence number 7763368 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=238, page number=1] log sequence number 7763598 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=245, page number=0] log sequence number 7940803 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=245, page number=1] log sequence number 7940473 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=168, page number=0] log sequence number 6547451 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Page [page id: space=168, page number=1] log sequence number 6546083 is in the future! Current system log sequence number 2069320.
+2026-10-19 20:42:52 30 [ERROR] InnoDB: Your database may be corrupt or you may have copied the InnoDB tablespace but not the InnoDB log files. Please refer to https://mariadb.com/kb/en/library/innodb-recovery-modes/ for information about forcing recovery.
+2026-10-19 20:47:38 51 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:47:38 51 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:47:39 53 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:47:39 53 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:47:40 55 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:47:40 55 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:47:40 57 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:47:40 57 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 20:47:40 59 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 20:47:40 59 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-19 21:11:35 63 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-19 21:11:35 63 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer
+2026-10-20 13:37:24 161 [Warning] Aborted connection 161 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 164 [Warning] Aborted connection 164 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 166 [Warning] Aborted connection 166 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 165 [Warning] Aborted connection 165 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 167 [Warning] Aborted connection 167 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 170 [Warning] Aborted connection 170 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 168 [Warning] Aborted connection 168 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 169 [Warning] Aborted connection 169 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 163 [Warning] Aborted connection 163 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:37:24 162 [Warning] Aborted connection 162 to db: 'autoloc_db' user: 'root' host: 'localhost' (Got timeout reading communication packets)
+2026-10-20 13:40:17 182 [ERROR] Got error 126 when reading table '.\mysql\global_priv'
+2026-10-20 13:40:17 182 [ERROR] mysqld.exe: Index corrompu dans la table: 'global_priv'; essayez de le réparer

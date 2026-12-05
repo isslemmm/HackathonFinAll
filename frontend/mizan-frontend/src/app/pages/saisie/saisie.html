@@ -1,0 +1,35 @@
+<div class="container page narrow">
+  <div class="page-head">
+    <h1>Qu'as-tu gagné ou dépensé&nbsp;?</h1>
+    <p>Écris simplement, dans ta langue. Tu pourras tout vérifier et corriger à l'étape suivante.</p>
+  </div>
+
+  <div class="card stack">
+    @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
+
+    <div class="field">
+      <label for="text">Ta journée</label>
+      <textarea id="text" class="textarea" [ngModel]="text()" (ngModelChange)="text.set($event)"
+                placeholder="Ex. : el youm bi3t 300 dinars w chrit stock b 140 dinars" lang="fr"></textarea>
+      <span class="hint">Darija, arabizi, français ou un mélange : tout est accepté.</span>
+    </div>
+
+    <div>
+      <p class="small muted" style="margin-bottom:.4rem">Besoin d'un exemple ?</p>
+      <div class="row">
+        @for (ex of examples; track ex) {
+          <button type="button" class="chip" (click)="text.set(ex)">{{ ex }}</button>
+        }
+      </div>
+    </div>
+
+    <div class="alert alert-info"><span aria-hidden="true">ℹ</span><span><strong>Rien n'est enregistré maintenant.</strong> L'IA te propose des lignes, puis tu confirmes.</span></div>
+
+    <div class="row between">
+      <button type="button" class="btn btn-text" (click)="manual()">Saisir à la main</button>
+      <button type="button" class="btn btn-primary" (click)="send()" [disabled]="loading()">
+        @if (loading()) { <span class="spinner" aria-hidden="true"></span> Analyse… } @else { Envoyer → }
+      </button>
+    </div>
+  </div>
+</div>

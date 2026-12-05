@@ -1,0 +1,23 @@
+.stats { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.stat-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--color-muted); margin: 0 0 .4rem; }
+.stat-value { font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 700; margin: 0; color: var(--color-forest); font-variant-numeric: tabular-nums; }
+.stat-value.out { color: var(--color-burgundy-secondary); }
+.charts { display: grid; gap: 1rem; grid-template-columns: 1.4fr 1fr; margin-top: 1.5rem; }
+.legend { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0 0 1rem; font-size: .85rem; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline-end: .3rem; }
+.sw-in, .bar-in { background: var(--color-forest); }
+.sw-out, .bar-out { background: var(--color-burgundy-secondary); background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgb(255 255 255 / 22%) 4px 6px); }
+.bars { display: flex; align-items: flex-end; gap: .75rem; height: 240px; padding-top: 1.4rem; border-bottom: 1px solid var(--color-border-strong); overflow-x: auto; }
+.bar-group { flex: 1; min-width: 70px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.bar-pair { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
+.bar { width: 40%; max-width: 34px; min-height: 3px; border-radius: 4px 4px 0 0; position: relative; }
+.bar-val { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: .62rem; white-space: nowrap; color: var(--color-muted); padding-bottom: 2px; }
+.bar-label { font-size: .75rem; color: var(--color-muted); padding-top: .4rem; position: relative; top: 1.6rem; }
+.bars { margin-bottom: 2rem; }
+.cat { margin-top: 1rem; font-size: .92rem; }
+.track { height: 10px; background: var(--color-surface-2); border-radius: var(--radius-pill); margin-top: .3rem; overflow: hidden; }
+.fill { height: 100%; background: var(--color-burgundy-secondary); border-radius: var(--radius-pill); }
+.passport { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top: 1.5rem; flex-wrap: wrap; }
+.passport h2 { margin-bottom: .3rem; }
+.passport > div { flex: 1 1 320px; }
+@media (max-width: 820px) { .charts { grid-template-columns: 1fr; } }

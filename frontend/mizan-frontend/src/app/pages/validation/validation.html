@@ -1,0 +1,85 @@
+<div class="container page">
+  <div class="page-head">
+    <h1>Vérifie et confirme</h1>
+    <p>Voici ce que j'ai compris. Corrige si besoin. <strong>Rien n'est enregistré avant « Confirmer ».</strong></p>
+  </div>
+
+  @if (draft.sourceText()) {
+    <blockquote class="source"><span class="small muted">Ton message</span><br />{{ draft.sourceText() }}</blockquote>
+  }
+  @if (draft.manualMode()) {
+    <div class="alert alert-info" style="margin-bottom:1rem"><span aria-hidden="true">ℹ</span><span>L'assistant IA n'est pas disponible pour le moment : remplis les lignes à la main.</span></div>
+  }
+  @if (draft.emptyAiResult()) {
+    <div class="alert alert-warning" style="margin-bottom:1rem"><span aria-hidden="true">⚠</span><span>Je n'ai pas trouvé de montant dans ton message. Précise-le ci-dessous ou <a routerLink="/saisie">réécris-le</a>.</span></div>
+  }
+  @if (error()) { <div class="alert alert-error" role="alert" style="margin-bottom:1rem"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
+
+  <div class="stack">
+    @for (l of lines(); track l.uid; let i = $index) {
+      <section class="card line" [class.flag]="l.needsReview" [attr.aria-label]="'Ligne ' + (i + 1)">
+        <div class="row between line-head">
+          <div class="row">
+            <strong>Ligne {{ i + 1 }}</strong>
+            @if (l.needsReview) { <span class="badge badge-review">⚠ À vérifier</span> }
+            <span class="badge badge-declared">Déclarée</span>
+          </div>
+          <button type="button" class="btn btn-text btn-danger-text btn-sm" (click)="remove(l.uid)" [attr.aria-label]="'Supprimer la ligne ' + (i + 1)">Supprimer</button>
+        </div>
+        @if (l.needsReview) {
+          <p class="small flag-reason">{{ l.reviewReason || 'Montant ou date incertains : vérifie cette ligne avant de confirmer.' }}</p>
+        }
+
+        <div class="form-grid">
+          <div class="field">
+            <label [for]="'type' + l.uid">Type</label>
+            <select [id]="'type' + l.uid" class="select" [ngModel]="l.type" (ngModelChange)="update(l.uid, { type: $event })">
+              <option value="REVENU">Revenu (j'ai gagné)</option>
+              <option value="DEPENSE">Dépense (j'ai payé)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label [for]="'amt' + l.uid">Montant (TND)</label>
+            <input [id]="'amt' + l.uid" class="input" type="number" min="0" step="0.001" inputmode="decimal"
+                   [ngModel]="l.amountTnd" (ngModelChange)="update(l.uid, { amountTnd: $event === '' ? null : +$event })"
+                   [attr.aria-invalid]="submitted() && lineErrors(l).amount" />
+            @if (submitted() && lineErrors(l).amount) { <span class="error-text">Entre un montant supérieur à 0.</span> }
+          </div>
+          <div class="field">
+            <label [for]="'cat' + l.uid">Catégorie</label>
+            <input [id]="'cat' + l.uid" class="input" [attr.list]="'cats'" [ngModel]="l.category" (ngModelChange)="update(l.uid, { category: $event })"
+                   [attr.aria-invalid]="submitted() && lineErrors(l).category" />
+            @if (submitted() && lineErrors(l).category) { <span class="error-text">Choisis ou écris une catégorie.</span> }
+          </div>
+          <div class="field">
+            <label [for]="'date' + l.uid">Date</label>
+            <input [id]="'date' + l.uid" class="input" type="date" [ngModel]="l.date" (ngModelChange)="update(l.uid, { date: $event })"
+                   [attr.aria-invalid]="submitted() && lineErrors(l).date" />
+            @if (submitted() && lineErrors(l).date) { <span class="error-text">La date est obligatoire.</span> }
+          </div>
+        </div>
+        <div class="field" style="margin-top:1rem">
+          <label [for]="'desc' + l.uid">Description <span class="muted" style="font-weight:400">(facultatif)</span></label>
+          <input [id]="'desc' + l.uid" class="input" [ngModel]="l.description" (ngModelChange)="update(l.uid, { description: $event })" />
+        </div>
+      </section>
+    } @empty {
+      <div class="card empty"><h3>Aucune ligne</h3><p>Ajoute une ligne pour continuer.</p></div>
+    }
+
+    <datalist id="cats">@for (c of categories; track c) { <option [value]="c"></option> }</datalist>
+
+    <button type="button" class="btn btn-outline" (click)="add()">+ Ajouter une ligne</button>
+  </div>
+
+  <div class="divider"><i></i></div>
+  <div class="row between">
+    <button type="button" class="btn btn-text" (click)="cancel()">Annuler</button>
+    <div class="row">
+      @if (submitted() && hasErrors()) { <span class="error-text">Corrige les champs signalés.</span> }
+      <button type="button" class="btn btn-primary" (click)="confirm()" [disabled]="saving() || !lines().length">
+        @if (saving()) { <span class="spinner" aria-hidden="true"></span> Enregistrement… } @else { ✓ Confirmer {{ lines().length }} ligne{{ lines().length > 1 ? 's' : '' }} }
+      </button>
+    </div>
+  </div>
+</div>
