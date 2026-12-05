@@ -9,7 +9,7 @@ Angular → Spring Boot → loopback FastAPI Monitor / Advisor
                                      ↓
                          deterministic evidence and patterns
                                      ↓
-                      optional Gemini interpretation selection
+                      Groq or Gemini interpretation selection
                                      ↓
                       validated facts, hypotheses and actions
 ```
@@ -28,18 +28,24 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
-Dependencies are FastAPI, Pydantic, Uvicorn, HTTPX, Pytest, python-dotenv and Google’s `google-genai` SDK.
+Dependencies are FastAPI, Pydantic, Uvicorn, HTTPX, Pytest, python-dotenv and Google’s `google-genai` SDK. Groq uses the existing HTTPX client against Groq’s official OpenAI-compatible Chat Completions endpoint.
 
 | Setting | Behavior |
 | --- | --- |
-| `GEMINI_API_KEY` | Optional Google Gemini API key. Add it to the ignored `ai-service/.env` file or set it in the process environment. |
-| `GEMINI_MODEL` | Defaults to `gemini-3.8-flash`. Use a project-accessible model with JSON structured output support. |
-| `GEMINI_TIMEOUT_SECONDS` | Timeout per attempt, default 15 seconds and range 1–60. Invalid values use the default. |
+| `LLM_PROVIDER` | Defaults to `groq`. Set `gemini` to select Gemini or `none` for deterministic mode. |
+| `GROQ_API_KEY` | Set the Groq key in the ignored `ai-service/.env` or the process environment. |
+| `GROQ_MODEL` | Defaults to `openai/gpt-oss-120b`. |
+| `GEMINI_API_KEY` | Required only when selecting Gemini. |
+| `GEMINI_MODEL` | Defaults to `gemini-3.8-flash`. |
+| `LLM_TIMEOUT_SECONDS` | Defaults to 25 seconds, with accepted values from 1 to 60. For Groq this is the total budget per interpretation, including retries. For Gemini it sets the per-attempt limit and the total budget is the greater of this setting and 20 seconds. |
+| `GEMINI_TIMEOUT_SECONDS` | Legacy Gemini timeout used when `LLM_TIMEOUT_SECONDS` is unset. |
 | `MIZAN_PATTERN_THRESHOLDS` | Optional JSON object with overrides for the thresholds below. An invalid override returns 503 from the internal endpoints. |
 
-Process environment variables override the local `.env` file. The internal endpoints accept loopback connections without a service token. Run Spring Boot on the same host as FastAPI, keep proxy headers disabled, and keep the internal routes off public proxies. Spring Boot must authorize each merchant and build the context from their records before calling FastAPI. Include the upstream time budget when setting the Gemini timeout.
+Use [the environment example](.env.example) as a reference for your local `.env`. Process environment variables override local values. The internal endpoints accept loopback connections without a service token. Run Spring Boot on the same host as FastAPI, keep proxy headers disabled, and keep the internal routes off public proxies. Spring Boot must authorize each merchant and build the context from their records before calling FastAPI. Include the upstream time budget when setting the Gemini timeout.
 
-Google’s model documentation lists Gemini 3.8 Flash and documents structured JSON generation. [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash), [Structured output](https://aistudio.google.com/docs/structured-output), [Python SDK](https://googleapis.github.io/python-genai/).
+Groq documents strict schema-constrained output for GPT-OSS 120B and 20B. MIZAN sends a compact schema with required fields and nullable wording, then validates the result against the application’s Pydantic contract and verifies each evidence reference. Other configured Groq models use JSON Object mode and must support it. The service keeps the selected model and provider on failure, with deterministic fallback. [Groq structured outputs](https://console.groq.com/docs/structured-outputs) · [GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b)
+
+Google documents structured JSON generation for Gemini 3.8 Flash. [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash), [Structured output](https://aistudio.google.com/docs/structured-output), [Python SDK](https://googleapis.github.io/python-genai/).
 
 ## API and examples
 
@@ -114,11 +120,13 @@ Anomalies use the modified z-score `0.67448975 × deviation / MAD` with `mad_cut
 
 The engine detects changes, links comparable expense drivers, assembles the evidence, and selects plausible investigative hypotheses, missing information and conditional actions. Grocery and tailoring activity labels are recognized where applicable. For a grocery business, stock purchases are an operational category, and stock levels and purchase quantities still need confirmation.
 
-Gemini receives bounded evidence summaries, predefined activity/category labels and request-local aliases. For competing Advisor intents it can choose among supported goals using fixed semantic signals. Raw questions, conversation history, identifiers, descriptions, documents, dates and secrets stay out of the provider payload. The provider cites its option’s evidence aliases and can rephrase a related conditional hypothesis or question using bounded vocabulary. The service validates each selection, requires uncertainty markers on hypotheses, and replaces unsupported or numerical model wording with local text. The composer renders monetary amounts, percentages and comparisons from deterministic evidence.
+The selected provider receives bounded evidence summaries, predefined activity/category labels and request-local aliases. For competing Advisor intents it can choose among supported goals using fixed semantic signals. Raw questions, conversation history, identifiers, descriptions, documents, dates and secrets stay out of the provider payload. The provider cites its option’s evidence aliases and can rephrase a related conditional hypothesis or question using bounded vocabulary. The service validates each selection, requires uncertainty markers on hypotheses, and replaces unsupported or numerical model wording with local text. The composer renders monetary amounts, percentages and comparisons from deterministic evidence.
 
-The fallback uses the same evidence, diagnosis and conditional guidance. It handles missing keys, unsupported models, transport failures, rate limits, timeout and invalid output. Transient failures get at most one retry after a jittered delay of 250–375 ms. Each interpretation has a 20-second total budget by default. An explicitly configured per-attempt timeout above 20 seconds also sets the total budget. Structured generation can be disabled by clearing the key. The Advisor routes common French and English questions locally and uses deterministic parameter validation and calculation for scenarios. Open-domain conversation, forecasts and categorical eligibility or affordability conclusions are outside the prototype.
+The fallback uses the same evidence, diagnosis and conditional guidance. It handles missing keys, unsupported models, transport failures, rate limits, timeouts and invalid output. Transient failures get at most one retry after a jittered delay of 250–375 ms, subject to the total budget. A Groq failure falls back directly to deterministic mode without calling Gemini. The Advisor routes common French and English questions locally and validates and calculates scenarios deterministically.
 
-The `mizan.gemini` logger emits structured `gemini_event`, `gemini_stage`, `gemini_attempt` and `gemini_status` fields at INFO. Enable that logger in your service log configuration. Events include `KEY_MISSING`, `MODEL_UNAVAILABLE`, `AUTHENTICATION_FAILED`, `RATE_LIMITED`, `TIMEOUT`, `PROVIDER_UNAVAILABLE`, `PROVIDER_ERROR`, `INVALID_STRUCTURED_OUTPUT`, `EVIDENCE_VALIDATION_FAILED`, `GEMINI_SUCCESS` and `FALLBACK_USED`. Logs exclude raw provider errors and question or evidence contents.
+An insight or Advisor answer reports `GROQ` or `GEMINI` when the selected provider’s response passed schema and evidence validation and informed the returned interpretation. A locally composed answer without an accepted interpretation reports `DETERMINISTIC_FALLBACK`, even if a provider was used only to classify intent.
+
+The `mizan.groq`, `mizan.gemini` and `mizan.llm` INFO loggers record the selected provider, model, stage, HTTP status when available, elapsed attempt time, retries and validation outcome. The events distinguish valid JSON from accepted evidence references and record fallback separately. Logs omit credentials, raw provider errors, questions and evidence contents.
 
 ## Spring Boot and Angular integration
 
@@ -136,10 +144,16 @@ The previously verified local MariaDB 10.11.15 schema contains `users`, `busines
 pytest -q
 ```
 
-The default suite uses fictional data and mocked provider responses. To opt into one real structured-output request on the fictional fixture, configure Gemini and run:
+The default suite uses fictional data and mocked provider responses. To run one live Groq interpretation of the fictional Monitor fixture, set your key locally and run:
+
+```bash
+MIZAN_RUN_LIVE_GROQ=1 pytest -q tests/test_groq.py::test_live_groq_financial_interpretation
+```
+
+To run the equivalent Gemini probe:
 
 ```bash
 MIZAN_RUN_LIVE_GEMINI=1 pytest -q tests/test_gemini.py::test_live_gemini_structured_output
 ```
 
-The optional probe performs at most one generation request and may consume quota.
+Each optional probe performs at most one generation request and may consume quota.

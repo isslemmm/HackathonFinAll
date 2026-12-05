@@ -18,7 +18,7 @@ Language = Literal["fr", "en"]
 Money = Annotated[int, Field(ge=0, le=10**15)]
 Category = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 Quality = Literal["SUFFICIENT", "LIMITED", "INSUFFICIENT"]
-Source = Literal["GEMINI", "DETERMINISTIC_FALLBACK"]
+Source = Literal["GROQ", "GEMINI", "DETERMINISTIC_FALLBACK"]
 PatternCode = Literal[
     "CASHFLOW_COMPRESSION", "REVENUE_EXPENSE_DIVERGENCE", "EXPENSE_GROWTH_PRESSURE",
     "REVENUE_VOLATILITY", "PERSISTENT_NEGATIVE_CASHFLOW", "EXPENSE_SPIKE",

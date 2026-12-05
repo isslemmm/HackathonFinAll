@@ -12,15 +12,40 @@ from google import genai
 from google.genai import errors, types
 from pydantic import Field, ValidationError
 
-from .schemas import Contract
+from .schemas import Contract, Source
 
 DEFAULT_MODEL = "gemini-3.8-flash"
-logger = logging.getLogger("mizan.gemini")
+def diagnostic(
+    code: str, *, stage: str, attempt: int | None = None, status: int | None = None,
+    provider: Source = "DETERMINISTIC_FALLBACK", model: str | None = None,
+    duration_ms: int | None = None,
+) -> None:
+    name = {"GEMINI": "gemini", "GROQ": "groq"}.get(provider, "llm")
+    fields = {
+        "llm_event": code, "llm_provider": name, "llm_model": model, "llm_stage": stage,
+        "llm_attempt": attempt, "llm_retries": attempt - 1 if attempt else None,
+        "llm_status": status, "llm_duration_ms": duration_ms,
+    }
+    if provider == "GEMINI":
+        fields.update(gemini_event=code, gemini_stage=stage, gemini_attempt=attempt, gemini_status=status)
+    logging.getLogger(f"mizan.{name}").info(code, extra=fields)
 
 
-def diagnostic(code: str, *, stage: str, attempt: int | None = None, status: int | None = None) -> None:
-    logger.info(code, extra={"gemini_event": code, "gemini_stage": stage,
-                             "gemini_attempt": attempt, "gemini_status": status})
+def provider_source(interpreter: "Interpreter") -> Source:
+    return getattr(interpreter, "source", "DETERMINISTIC_FALLBACK")
+
+
+def provider_diagnostic(code: str, stage: str, interpreter: "Interpreter") -> None:
+    diagnostic(code, stage=stage, provider=provider_source(interpreter), model=getattr(interpreter, "model", None))
+
+
+def configured_timeout(provider_variable: str | None = None) -> float:
+    legacy = setting(provider_variable, "25") if provider_variable else "25"
+    try:
+        timeout = float(setting("LLM_TIMEOUT_SECONDS") or legacy)
+    except ValueError:
+        return 25
+    return timeout if 1 <= timeout <= 60 else 25
 
 
 def setting(name: str, default: str = "") -> str:
@@ -58,21 +83,95 @@ SYSTEM_INSTRUCTION = (
 )
 
 
-class GeminiInterpreter:
+class ProviderRequestError(Exception):
+    def __init__(self, status: int, category: str):
+        super().__init__(category)
+        self.status = status
+        self.category = category
+
+
+class StructuredInterpreter:
+    source: Source
+
     def __init__(self, api_key: str, model: str, timeout_seconds: float):
         self._api_key = api_key
         self.model = model
         self.timeout_seconds = timeout_seconds
 
+    async def _generate(self, package: dict) -> str | None:
+        raise NotImplementedError
+
+    @property
+    def total_budget(self) -> float:
+        return max(20.0, self.timeout_seconds)
+
+    async def interpret(self, package: dict) -> Interpretation | None:
+        return await self._interpret(package, attempts=2)
+
+    async def _interpret(self, package: dict, attempts: int) -> Interpretation | None:
+        stage = package.get("mode", "interpretation")
+        if not self._api_key:
+            diagnostic("KEY_MISSING", stage=stage, provider=self.source, model=self.model)
+            return None
+        loop = asyncio.get_running_loop()
+        # Cap cumulative latency while honoring a longer explicit single-attempt timeout.
+        budget = self.total_budget if attempts > 1 else self.timeout_seconds
+        deadline = loop.time() + budget
+        for attempt in range(1, attempts + 1):
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                return None
+            started = loop.time()
+            status = None
+            retryable = False
+            try:
+                async with asyncio.timeout(min(self.timeout_seconds, remaining)):
+                    text = await self._generate(package)
+            except (TimeoutError, httpx.TimeoutException):
+                code, retryable = "TIMEOUT", True
+            except httpx.TransportError:
+                code, retryable = "PROVIDER_ERROR", True
+            except ProviderRequestError as exc:
+                status = exc.status
+                code = exc.category
+                retryable = status in (408, 429, 500, 502, 503, 504)
+            # Kept for Gemini SDK errors, including injected SDK test failures.
+            except errors.APIError as exc:
+                status = exc.code
+                code = provider_error_code(exc)
+                retryable = status in (408, 429, 500, 502, 503, 504)
+            except (ValueError, TypeError):
+                code = "PROVIDER_ERROR"
+            else:
+                status = 200
+                try:
+                    if text and len(text) <= 12_000:
+                        output = Interpretation.model_validate_json(text)
+                        diagnostic("STRUCTURED_OUTPUT_VALID", stage=stage, attempt=attempt, status=status,
+                                   provider=self.source, model=self.model,
+                                   duration_ms=round((loop.time() - started) * 1000))
+                        return output
+                except ValidationError:
+                    pass
+                code = "INVALID_STRUCTURED_OUTPUT"
+            diagnostic(code, stage=stage, attempt=attempt, status=status, provider=self.source,
+                       model=self.model, duration_ms=round((loop.time() - started) * 1000))
+            if not retryable or attempt == attempts:
+                return None
+            delay = uniform(0.25, 0.375) * 2 ** (attempt - 1)
+            if delay >= deadline - loop.time():
+                return None
+            await asyncio.sleep(delay)
+        return None
+
+
+class GeminiInterpreter(StructuredInterpreter):
+    source = "GEMINI"
+
     @classmethod
     def from_environment(cls) -> "GeminiInterpreter":
-        try:
-            timeout = float(setting("GEMINI_TIMEOUT_SECONDS", "15"))
-        except ValueError:
-            timeout = 15
-        if not 1 <= timeout <= 60:
-            timeout = 15
-        return cls(setting("GEMINI_API_KEY"), setting("GEMINI_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL, timeout)
+        return cls(setting("GEMINI_API_KEY"), setting("GEMINI_MODEL") or DEFAULT_MODEL,
+                   configured_timeout("GEMINI_TIMEOUT_SECONDS"))
 
     async def _generate(self, package: dict) -> str | None:
         async with httpx.AsyncClient(trust_env=False, timeout=self.timeout_seconds) as transport:
@@ -98,54 +197,6 @@ class GeminiInterpreter:
                         ),
                     )
         return response.text
-
-    async def interpret(self, package: dict) -> Interpretation | None:
-        return await self._interpret(package, attempts=2)
-
-    async def _interpret(self, package: dict, attempts: int) -> Interpretation | None:
-        stage = package.get("mode", "interpretation")
-        if not self._api_key:
-            diagnostic("KEY_MISSING", stage=stage)
-            return None
-        loop = asyncio.get_running_loop()
-        # Cap cumulative latency while honoring a longer explicit single-attempt timeout.
-        budget = max(20.0, self.timeout_seconds) if attempts > 1 else self.timeout_seconds
-        deadline = loop.time() + budget
-        for attempt in range(1, attempts + 1):
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                return None
-            status = None
-            retryable = False
-            try:
-                async with asyncio.timeout(min(self.timeout_seconds, remaining)):
-                    text = await self._generate(package)
-            except (TimeoutError, httpx.TimeoutException):
-                code, retryable = "TIMEOUT", True
-            except httpx.TransportError:
-                code, retryable = "PROVIDER_ERROR", True
-            except errors.APIError as exc:
-                status = exc.code
-                code = provider_error_code(exc)
-                retryable = status in (408, 429, 500, 502, 503, 504)
-            except (ValueError, TypeError):
-                code = "PROVIDER_ERROR"
-            else:
-                try:
-                    if text and len(text) <= 12_000:
-                        return Interpretation.model_validate_json(text)
-                except ValidationError:
-                    pass
-                code = "INVALID_STRUCTURED_OUTPUT"
-            diagnostic(code, stage=stage, attempt=attempt, status=status)
-            if not retryable or attempt == attempts:
-                return None
-            delay = uniform(0.25, 0.375) * 2 ** (attempt - 1)
-            if delay >= deadline - loop.time():
-                return None
-            await asyncio.sleep(delay)
-        return None
-
 
 def provider_error_code(exc: errors.APIError) -> str:
     if exc.code == 400 and isinstance(exc.details, dict):

@@ -4,7 +4,7 @@ from .financial_analytics import current_evidence
 from .financial_patterns import PatternThresholds
 from .financial_reasoning import GUIDANCE, analyze, build_insights, highlighted, insight_id, observed
 from .financial_response import FinancialResponseComposer, localize
-from .llm_client import Interpreter, diagnostic
+from .llm_client import Interpreter, diagnostic, provider_source
 from .scenario_simulator import ScenarioUnavailable, simulate_scenario
 from .schemas import AdvisorRequest, AdvisorResponse, Language, ScenarioRequest, Statement
 
@@ -139,7 +139,7 @@ async def scenario_answer(
             "Quel est votre solde disponible après les paiements déjà engagés ?",
             "What cash will be available after your existing payment commitments?",
         ) if equipment else None,
-        generation_source="GEMINI" if selected else "DETERMINISTIC_FALLBACK",
+        generation_source=provider_source(interpreter) if selected else "DETERMINISTIC_FALLBACK",
     )
 
 

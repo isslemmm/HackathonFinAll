@@ -9,7 +9,7 @@ from .financial_analytics import (
 )
 from .financial_patterns import PatternThresholds, detect_financial_patterns
 from .financial_response import FinancialResponseComposer, Localized, localize
-from .llm_client import InterpretationChoice, Interpreter, diagnostic
+from .llm_client import InterpretationChoice, Interpreter, provider_diagnostic, provider_source
 from .schemas import Evidence, FinancialContext, Insight, Language, Pattern, Statement
 
 @dataclass(frozen=True)
@@ -272,14 +272,14 @@ async def build_insights(
         })
     selections = await verified_choices(interpreter, package, supported)
     return [
-        _render_insight(pattern, index, options, selections.get(alias), analysis.limitations, language)
+        _render_insight(pattern, index, options, selections.get(alias), analysis.limitations, language, interpreter)
         for pattern, (alias, options) in zip(patterns, item_options.items())
     ]
 
 
 def _render_insight(
     pattern: Pattern, index: dict[str, Evidence], options: dict[str, list[Evidence]],
-    selected: InterpretationChoice | None, limitations: list[str], language: Language,
+    selected: InterpretationChoice | None, limitations: list[str], language: Language, interpreter: Interpreter,
 ) -> Insight:
     items = [index[ref] for ref in pattern.evidence_refs]
     code = selected.option if selected else next(iter(options))
@@ -298,7 +298,7 @@ def _render_insight(
         if safe_rephrasing(selected.question, question, "?"):
             question = selected.question.strip()
         else:
-            diagnostic("EVIDENCE_VALIDATION_FAILED", stage="clarification_question")
+            provider_diagnostic("EVIDENCE_VALIDATION_FAILED", "clarification_question", interpreter)
     hypotheses = []
     for option in dict.fromkeys((code, *options)):
         default = GUIDANCE[option].hypothesis
@@ -307,7 +307,7 @@ def _render_insight(
             if phrase and safe_rephrasing(selected.hypothesis, phrase, "."):
                 phrase = selected.hypothesis.strip()
             else:
-                diagnostic("EVIDENCE_VALIDATION_FAILED", stage="hypothesis")
+                provider_diagnostic("EVIDENCE_VALIDATION_FAILED", "hypothesis", interpreter)
         if phrase:
             hypotheses.append(Statement(
                 kind="POSSIBLE_HYPOTHESIS", text=phrase,
@@ -319,7 +319,7 @@ def _render_insight(
         missing_information=[Statement(kind="MISSING_INFORMATION", text=localize(language, guide.missing), evidence_refs=refs)],
         recommended_actions=[Statement(kind="RECOMMENDED_ACTION", text=localize(language, guide.action), evidence_refs=refs)],
         clarifying_question=question, data_limitations=limitations,
-        generation_source="GEMINI" if selected else "DETERMINISTIC_FALLBACK",
+        generation_source=provider_source(interpreter) if selected else "DETERMINISTIC_FALLBACK",
     )
 
 

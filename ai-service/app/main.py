@@ -8,8 +8,9 @@ from pydantic import ValidationError
 
 from .financial_advisor import advise
 from .financial_patterns import PatternThresholds
+from .groq_provider import GroqInterpreter
 from .health_monitor import monitor
-from .llm_client import GeminiInterpreter, Interpreter, setting
+from .llm_client import GeminiInterpreter, Interpreter, diagnostic, setting
 from .schemas import AdvisorRequest, AdvisorResponse, HealthResponse, MonitorRequest, MonitorResponse
 
 app = FastAPI(title="MIZAN AI")
@@ -24,8 +25,20 @@ def require_loopback(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Internal endpoints require a loopback connection")
 
 
+class DisabledInterpreter:
+    async def interpret(self, package: dict) -> None:
+        return None
+
+
 def configured_interpreter() -> Interpreter:
-    return GeminiInterpreter.from_environment()
+    provider = setting("LLM_PROVIDER", "groq").casefold()
+    if provider == "groq":
+        return GroqInterpreter.from_environment()
+    if provider == "gemini":
+        return GeminiInterpreter.from_environment()
+    if provider != "none":
+        diagnostic("INVALID_PROVIDER_CONFIG", stage="provider_selection")
+    return DisabledInterpreter()
 
 
 def configured_thresholds() -> PatternThresholds:

@@ -104,6 +104,8 @@ def test_live_gemini_structured_output(example, caplog):
         pytest.skip("Gemini key is not configured")
 
     class SingleRequestInterpreter:
+        source = "GEMINI"
+
         async def interpret(self, package):
             return await client._interpret(package, attempts=1)
 
@@ -136,6 +138,8 @@ def test_gemini_diagnostics_do_not_log_provider_messages(monkeypatch, caplog, st
 
 def test_invalid_gemini_clarification_is_replaced(example, caplog):
     class FabricatedProvider:
+        source = "GEMINI"
+
         async def interpret(self, package):
             item, = package["items"]
             option, refs = next(iter(item["options"].items()))

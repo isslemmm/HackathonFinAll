@@ -10,6 +10,8 @@ FIXTURE = Path(__file__).parents[1] / "fixtures" / "fictional_monitor_request.js
 
 
 class FakeInterpreter:
+    source = "GEMINI"
+
     def __init__(self, use_provider=False):
         self.packages = []
         self.use_provider = use_provider

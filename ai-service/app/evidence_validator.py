@@ -1,4 +1,4 @@
-from .llm_client import Interpretation, InterpretationChoice, Interpreter, diagnostic
+from .llm_client import Interpretation, InterpretationChoice, Interpreter, provider_diagnostic
 from .schemas import Evidence
 
 
@@ -28,12 +28,13 @@ def validate_choices(
 
 async def verified_choices(interpreter: Interpreter, package: dict, supported: dict) -> dict[str, InterpretationChoice]:
     stage = package["mode"]
+    provider_diagnostic("PROVIDER_SELECTED", stage, interpreter)
     output = await interpreter.interpret(package)
     selected = validate_choices(output, supported)
     if selected:
-        diagnostic("GEMINI_SUCCESS", stage=stage)
+        provider_diagnostic("SUCCESS", stage, interpreter)
         return {choice.item: choice for choice in output.choices}
     if output is not None:
-        diagnostic("EVIDENCE_VALIDATION_FAILED", stage=stage)
-    diagnostic("FALLBACK_USED", stage=stage)
+        provider_diagnostic("EVIDENCE_VALIDATION_FAILED", stage, interpreter)
+    provider_diagnostic("FALLBACK_USED", stage, interpreter)
     return {}
