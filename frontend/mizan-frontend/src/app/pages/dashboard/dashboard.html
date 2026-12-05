@@ -4,6 +4,10 @@
     <a routerLink="/saisie" class="btn btn-primary">+ Nouvelle saisie</a>
   </div>
 
+  @if (bienvenue() === '1') {
+    <p class="alert alert-success" role="status">Ton compte et ton commerce ont été créés.</p>
+  }
+
   @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
 
   @if (loading()) {
@@ -55,7 +59,7 @@
           <h2 id="t-cat">Dépenses par catégorie</h2>
           @for (c of categories(); track c.category) {
             <div class="cat">
-              <div class="row between"><span>{{ c.category || 'Sans catégorie' }}</span><strong>{{ c.total | tnd }}</strong></div>
+              <div class="row between"><span>{{ c.category ? categoryLabel(c.category) : 'Sans catégorie' }}</span><strong>{{ c.total | tnd }}</strong></div>
               <div class="track"><div class="fill" [style.width.%]="c.pct"></div></div>
             </div>
           } @empty { <p class="muted">Aucune dépense enregistrée.</p> }
@@ -63,15 +67,64 @@
       </div>
     }
 
+    <section class="card stack financial-ai" aria-labelledby="financial-title">
+      <h2 id="financial-title">Analyse financière</h2>
+      <div class="row">
+        <div class="field">
+          <label for="analysisMonth">Mois à analyser</label>
+          <input id="analysisMonth" class="input" type="month" [max]="currentMonth" min="1900-01"
+                 [ngModel]="analysisMonth()" (ngModelChange)="selectMonth($event)" [disabled]="analysisBusy()" />
+        </div>
+        <button type="button" class="btn btn-secondary" (click)="analyze()" [disabled]="analysisBusy() || !analysisMonth()">
+          @if (monitorLoading()) { Analyse du bilan… } @else { Analyser mon activité }
+        </button>
+      </div>
+      @if (monitorError()) { <p class="alert alert-error" role="alert">{{ monitorError() }}</p> }
+      @if (monitor(); as report) {
+        <div class="stack" aria-live="polite">
+          <p>{{ report.summary }}</p>
+          @for (insight of report.insights; track insight.insight_id) {
+            <div>
+              <h3>{{ insight.title }}</h3>
+              <p>{{ insight.diagnosis }}</p>
+              @for (action of insight.recommended_actions; track $index) { <p class="muted">{{ action.text }}</p> }
+            </div>
+          }
+          @if (report.limitations.length) {
+            <details><summary>Limites de l’analyse</summary>
+              <ul>@for (limitation of report.limitations; track $index) { <li>{{ limitation }}</li> }</ul>
+            </details>
+          }
+        </div>
+      }
+
+      <form class="stack" (ngSubmit)="ask()">
+        <div class="field">
+          <label for="advisorQuestion">Question au conseiller financier</label>
+          <textarea id="advisorQuestion" class="textarea" maxlength="1000" name="question"
+                    [ngModel]="question()" (ngModelChange)="question.set($event)" [disabled]="analysisBusy()"></textarea>
+        </div>
+        <button type="submit" class="btn btn-secondary" [disabled]="analysisBusy() || !analysisMonth() || !question().trim()">
+          @if (advisorLoading()) { Réponse en cours… } @else { Poser ma question }
+        </button>
+      </form>
+      @if (advisorError()) { <p class="alert alert-error" role="alert">{{ advisorError() }}</p> }
+      @if (advisor(); as advice) {
+        <div class="stack" aria-live="polite">
+          @if (advice.scenario) { <span class="badge badge-declared">Simulation</span> }
+          <p>{{ advice.answer }}</p>
+          @for (action of advice.recommended_actions; track $index) { <p class="muted">{{ action.text }}</p> }
+          @if (advice.follow_up_question) { <p>{{ advice.follow_up_question }}</p> }
+        </div>
+      }
+    </section>
+
     <section class="card passport card-accent gold">
       <div>
         <h2>Mon passeport financier</h2>
-        <p class="muted" style="margin:0">Un PDF de 4 pages avec ton activité déclarée et justifiée. Tu décides à qui le donner : MIZAN n'envoie rien automatiquement.</p>
-        @if (pdfError()) { <p class="error-text" role="alert" style="margin:.75rem 0 0">{{ pdfError() }}</p> }
+        <p class="muted">La génération du PDF sera disponible lorsque le service sera activé.</p>
       </div>
-      <button type="button" class="btn btn-secondary" (click)="downloadPassport()" [disabled]="pdfLoading()">
-        @if (pdfLoading()) { <span class="spinner" aria-hidden="true"></span> Génération… } @else { Générer mon passeport }
-      </button>
+      <button type="button" class="btn btn-secondary" disabled>Générer mon passeport</button>
     </section>
   }
 </div>

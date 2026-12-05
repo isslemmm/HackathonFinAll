@@ -1,42 +1,95 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { ApiService, emptyLine, errorMessage } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { CATEGORIES, validCategory } from '../../core/categories';
 import { DraftService } from '../../core/draft.service';
 import { DraftLine } from '../../core/models';
+import { tndToMillimes } from '../../core/money';
 
 @Component({ selector: 'app-validation', imports: [FormsModule, RouterLink], templateUrl: './validation.html', styleUrl: './validation.css' })
 export class Validation {
-  private api = inject(ApiService);
-  private router = inject(Router);
-  draft = inject(DraftService);
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  readonly draft = inject(DraftService);
 
-  lines = this.draft.lines;
-  saving = signal(false);
-  error = signal('');
-  submitted = signal(false);
-  categories = ['Ventes', 'Achat stock', 'Loyer', 'Transport', 'Salaires', 'Eau / électricité', 'Autre'];
+  readonly lines = this.draft.lines;
+  readonly saving = this.draft.saving;
+  readonly error = signal('');
+  readonly submitted = signal(false);
+  readonly categories = CATEGORIES;
+  readonly hasErrors = computed(() => this.lines().some(line => {
+    const errors = this.lineErrors(line);
+    return errors.amount || errors.category || errors.date;
+  }));
 
-  /** Une ligne est valide si montant > 0, catégorie et date renseignés. */
-  lineErrors(l: DraftLine) {
-    return { amount: !(l.amountTnd !== null && l.amountTnd > 0), category: !l.category.trim(), date: !l.date };
+  lineErrors(line: DraftLine) {
+    return { amount: tndToMillimes(line.amountTnd) === null, category: !validCategory(line.type, line.category), date: !line.date };
   }
-  hasErrors = computed(() => this.lines().some(l => { const e = this.lineErrors(l); return e.amount || e.category || e.date; }));
 
   update(uid: number, patch: Partial<DraftLine>) {
-    this.lines.update(ls => ls.map(l => (l.uid === uid ? { ...l, ...patch, needsReview: patch.amountTnd !== undefined || patch.type !== undefined ? false : l.needsReview } : l)));
+    if (this.saving()) return;
+    this.lines.update(lines => lines.map(line => {
+      if (line.uid !== uid) return line;
+      const updated = { ...line, ...patch };
+      if (patch.type && !validCategory(updated.type, updated.category)) updated.category = '';
+      return updated;
+    }));
   }
-  add() { this.lines.update(ls => [...ls, emptyLine()]); }
-  remove(uid: number) { this.lines.update(ls => ls.filter(l => l.uid !== uid)); }
-  cancel() { this.draft.clear(); this.router.navigateByUrl('/saisie'); }
 
-  confirm() {
+  add() {
+    if (!this.saving()) this.lines.update(lines => [...lines, emptyLine()]);
+  }
+
+  remove(uid: number) {
+    if (this.saving()) return;
+    this.lines.update(lines => lines.filter(line => line.uid !== uid));
+    if (this.draft.uncertainLine() === uid) this.draft.uncertainLine.set(null);
+  }
+
+  cancel() {
+    if (this.saving()) return;
+    this.draft.clear();
+    void this.router.navigateByUrl('/saisie');
+  }
+
+  async confirm() {
+    if (this.saving() || this.draft.uncertainLine() !== null) return;
     this.submitted.set(true);
     if (!this.lines().length || this.hasErrors()) return;
-    this.saving.set(true); this.error.set('');
-    this.api.confirm(this.lines()).subscribe({
-      next: () => { this.draft.clear(); this.router.navigateByUrl('/transactions?saved=1'); },
-      error: e => { this.error.set(errorMessage(e, "L'enregistrement a échoué. Rien n'a été perdu : réessaie.")); this.saving.set(false); },
-    });
+    const token = this.auth.authorizationToken();
+    if (!token) return;
+
+    this.saving.set(true);
+    this.error.set('');
+    try {
+      for (const line of this.lines()) {
+        if (this.auth.authorizationToken() !== token) return;
+        try {
+          await firstValueFrom(this.api.createTransaction(line));
+        } catch (error) {
+          if (this.auth.authorizationToken() !== token) return;
+          if (error instanceof HttpErrorResponse && (error.status === 0 || error.status === 408 || error.status >= 500
+              || (error.status >= 200 && error.status < 300))) {
+            this.draft.uncertainLine.set(line.uid);
+            this.error.set('L’enregistrement de cette ligne n’a pas pu être confirmé. Vérifie tes transactions avant de la retirer du brouillon.');
+          } else {
+            this.error.set(errorMessage(error, 'Cette ligne n’a pas été enregistrée.'));
+          }
+          return;
+        }
+        if (this.auth.authorizationToken() !== token) return;
+        // Each acknowledged write is removed before sending another line.
+        this.lines.update(lines => lines.filter(candidate => candidate.uid !== line.uid));
+      }
+      this.draft.clear();
+      void this.router.navigate(['/transactions'], { queryParams: { saved: '1' } });
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

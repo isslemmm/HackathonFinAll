@@ -1,33 +1,52 @@
-import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { forkJoin } from 'rxjs';
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { finalize, forkJoin } from 'rxjs';
 import { RouterLink } from '@angular/router';
-import { ApiService, errorMessage } from '../../core/api.service';
-import { Dashboard, Transaction } from '../../core/models';
+import { ApiService, errorMessage, todayIso } from '../../core/api.service';
+import { AdvisorReport, AdvisorTurn, Dashboard, MonitorReport, Transaction } from '../../core/models';
 import { TndPipe } from '../../shared/tnd.pipe';
 import { formatTnd } from '../../core/money';
+import { categoryLabel } from '../../core/categories';
 
 interface Bar { label: string; revenus: number; depenses: number; }
 interface Cat { category: string; total: number; pct: number; }
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
-@Component({ selector: 'app-dashboard', imports: [TndPipe, RouterLink], templateUrl: './dashboard.html', styleUrl: './dashboard.css' })
+@Component({ selector: 'app-dashboard', imports: [TndPipe, RouterLink, FormsModule], templateUrl: './dashboard.html', styleUrl: './dashboard.css' })
 export class DashboardPage {
   private api = inject(ApiService);
-  private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  readonly bienvenue = input<string>();
 
   data = signal<Dashboard | null>(null);
   txs = signal<Transaction[]>([]);
   loading = signal(true);
   error = signal('');
-  pdfLoading = signal(false);
-  pdfError = signal('');
+  readonly currentMonth = todayIso().slice(0, 7);
+  readonly analysisMonth = signal(this.currentMonth);
+  readonly question = signal('');
+  readonly monitor = signal<MonitorReport | null>(null);
+  readonly advisor = signal<AdvisorReport | null>(null);
+  readonly monitorError = signal('');
+  readonly advisorError = signal('');
+  readonly monitorLoading = signal(false);
+  readonly advisorLoading = signal(false);
+  readonly analysisBusy = computed(() => this.monitorLoading() || this.advisorLoading());
+  private history: AdvisorTurn[] = [];
+  readonly categoryLabel = categoryLabel;
   readonly fmt = formatTnd;
 
   constructor() {
     forkJoin({ d: this.api.getDashboard(), t: this.api.getTransactions() }).subscribe({
-      next: ({ d, t }) => { this.data.set(d); this.txs.set(t); this.loading.set(false); },
+      next: ({ d, t }) => {
+        this.data.set(d);
+        this.txs.set(t);
+        const latest = t.find(row => row.date <= todayIso());
+        if (latest && !this.analysisBusy() && !this.monitor() && !this.advisor()) {
+          this.analysisMonth.set(latest.date.slice(0, 7));
+        }
+        this.loading.set(false);
+      },
       error: e => { this.error.set(errorMessage(e)); this.loading.set(false); },
     });
   }
@@ -76,18 +95,48 @@ export class DashboardPage {
 
   barPct(v: number) { return Math.round((v / this.maxBar()) * 100); }
 
-  downloadPassport() {
-    if (!this.isBrowser) return;
-    this.pdfLoading.set(true); this.pdfError.set('');
-    this.api.downloadPassport().subscribe({
-      next: blob => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'passeport-financier-mizan.pdf'; a.click();
-        URL.revokeObjectURL(url);
-        this.pdfLoading.set(false);
-      },
-      error: e => { this.pdfError.set(errorMessage(e, "Le passeport n'est pas encore disponible. Réessaie plus tard.")); this.pdfLoading.set(false); },
+  selectMonth(month: string) {
+    this.analysisMonth.set(month);
+    this.monitor.set(null);
+    this.advisor.set(null);
+    this.monitorError.set('');
+    this.advisorError.set('');
+    this.history = [];
+  }
+
+  analyze() {
+    const month = this.analysisMonth();
+    if (!this.validMonth(month) || this.analysisBusy()) return;
+    this.monitor.set(null);
+    this.monitorError.set('');
+    this.monitorLoading.set(true);
+    this.api.analyzeMonitor(month).pipe(finalize(() => this.monitorLoading.set(false))).subscribe({
+      next: report => this.monitor.set(report),
+      error: error => this.monitorError.set(errorMessage(error, 'Impossible de lancer le bilan.')),
     });
+  }
+
+  ask() {
+    const month = this.analysisMonth();
+    const question = this.question().trim();
+    if (!question || question.length > 1000 || !this.validMonth(month) || this.analysisBusy()) return;
+    this.advisor.set(null);
+    this.advisorError.set('');
+    this.advisorLoading.set(true);
+    this.api.askAdvisor(month, question, this.history).pipe(finalize(() => this.advisorLoading.set(false))).subscribe({
+      next: answer => {
+        this.advisor.set(answer);
+        this.history = this.history.concat([
+          { role: 'merchant', text: question.slice(0, 500) },
+          { role: 'advisor', text: answer.answer.slice(0, 500) },
+        ]).slice(-6);
+        this.question.set('');
+      },
+      error: error => this.advisorError.set(errorMessage(error, 'Le conseiller n’a pas pu répondre.')),
+    });
+  }
+
+  private validMonth(month: string): boolean {
+    return /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) && month >= '1900-01' && month <= this.currentMonth;
   }
 }

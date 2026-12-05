@@ -1,59 +1,24 @@
-# MizanFrontend
+# MIZAN Angular
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
+The existing MIZAN pages use Angular 22 and the API at `http://localhost:8081`. The API origin is defined in [config.ts](src/app/core/config.ts). Use Node.js 22.22.3 or later on the 22.x line, Node.js 24.15 or later on the 24.x line, or Node.js 26, with the npm version declared in `package.json`.
 
-## Development server
+## Run locally
 
-To start a local development server, run:
+1. Run the Spring Boot and FastAPI services using the [backend integration instructions](../../ai-service/README.md#spring-boot-merchant-api). Spring Boot needs the MariaDB datasource and a locally configured `JWT_SECRET`. FastAPI listens on loopback.
+2. From this directory, run `npm ci` and `npm start`.
+3. Open `http://localhost:4200`. This origin matches the backend CORS configuration.
 
-```bash
-ng serve
-```
+Create a merchant in **Inscription** or sign in with an existing account. Registration creates the user and business through Spring Boot and opens the dashboard with the JWT from that response. **Saisie** opens the editable transaction draft. Select a category, enter an amount in TND, and confirm. The transaction list reloads from Spring Boot after confirmation. Acknowledged rows are removed from the draft as they are saved. If the outcome of a request is unclear, consult the ledger before re-entering the affected transaction.
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+On the dashboard, choose a month in **Analyse financière**. **Analyser mon activité** calls the Monitor, and **Poser ma question** sends an Advisor request for the same period. The Advisor keeps up to six recent turns for that month during the dashboard session. These requests use the merchant ledger assembled by Spring Boot.
 
-## Code scaffolding
+Transaction entry is manual. The Financial Advisor answers questions about recorded transactions, and the financial passport remains unavailable until its backend service is activated.
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Build and test
 
 ```bash
-ng generate --help
+npm run build
+npm test -- --watch=false
 ```
 
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+The tests verify JWT request scoping, registration, response mapping, exact millime conversion, and confirmation behavior for repeated clicks and failed writes.

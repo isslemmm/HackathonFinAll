@@ -4,6 +4,10 @@
     <h1>Bon retour</h1>
     <p class="muted">Connecte-toi pour retrouver ton carnet.</p>
 
+    @if (session() === 'expired') {
+      <p class="alert alert-info" role="status">Ta session a expiré. Reconnecte-toi pour continuer.</p>
+    }
+
     <form [formGroup]="form" (ngSubmit)="submit()" class="stack" novalidate>
       @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
 

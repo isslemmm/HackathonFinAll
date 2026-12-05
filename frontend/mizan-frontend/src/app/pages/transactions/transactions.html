@@ -25,7 +25,7 @@
             <tr>
               <td>{{ t.date | date: 'dd/MM/yyyy' }}</td>
               <td>{{ t.description || '—' }}</td>
-              <td>{{ t.category }}</td>
+              <td>{{ categoryLabel(t.category) }}</td>
               <td>
                 @if (t.type === 'REVENU') { <span class="badge badge-in">↑ Revenu</span> } @else { <span class="badge badge-out">↓ Dépense</span> }
               </td>

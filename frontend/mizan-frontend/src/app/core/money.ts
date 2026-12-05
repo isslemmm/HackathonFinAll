@@ -4,8 +4,11 @@ export function millimesToTnd(millimes: number): number {
 }
 
 /** TND saisi par l'utilisateur -> millimes entiers (jamais de flottants envoyés au back). */
-export function tndToMillimes(tnd: number): number {
-  return Math.round(tnd * 1000);
+export function tndToMillimes(tnd: string): number | null {
+  const match = tnd.trim().match(/^(\d+)(?:[.,](\d{1,3}))?$/);
+  if (!match) return null;
+  const value = Number(match[1] + (match[2] ?? '').padEnd(3, '0'));
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
 export function formatTnd(millimes: number | null | undefined, withSign = false): string {

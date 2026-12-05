@@ -21,25 +21,23 @@ export interface RegisterPayload {
 }
 
 export interface Transaction {
-  id?: number;
+  id: number;
   type: TxType;
   amountMillimes: number;
   category: string;
-  description: string;
+  description: string | null;
   date: string; // YYYY-MM-DD
-  provenance?: Provenance; // absent = DECLAREE
+  provenance: Provenance;
 }
 
-/** Ligne proposée par l'IA (POST /api/transactions/parse) – éditable avant confirmation. */
+/** Ligne saisie et modifiable avant confirmation. */
 export interface DraftLine {
   uid: number;
   type: TxType;
-  amountTnd: number | null; // saisi en TND, converti en millimes à l'envoi
+  amountTnd: string; // saisi en TND, converti en millimes à l'envoi
   category: string;
   description: string;
   date: string;
-  needsReview: boolean;
-  reviewReason?: string;
 }
 
 export interface Dashboard {
@@ -49,4 +47,35 @@ export interface Dashboard {
   /** Prévu côté back (dashboard enrichi) – optionnel pour l'instant. */
   depensesParCategorie?: { category: string; totalMillimes: number }[];
   parMois?: { month: string; revenusMillimes: number; depensesMillimes: number }[];
+}
+
+
+export type GenerationSource = 'GROQ' | 'GEMINI' | 'DETERMINISTIC_FALLBACK';
+
+export interface FinancialInsight {
+  insight_id: string;
+  title: string;
+  diagnosis: string;
+  generation_source: GenerationSource;
+  recommended_actions: { text: string }[];
+}
+
+export interface MonitorReport {
+  summary: string;
+  insights: FinancialInsight[];
+  limitations: string[];
+}
+
+export interface AdvisorReport {
+  answer: string;
+  follow_up_question: string | null;
+  recommended_actions: { text: string }[];
+  generation_source: GenerationSource;
+  interpretation_status: 'NOT_REQUESTED' | 'ACCEPTED' | 'FALLBACK';
+  scenario: { kind: 'SCENARIO'; calculation_source: 'DETERMINISTIC' } | null;
+}
+
+export interface AdvisorTurn {
+  role: 'merchant' | 'advisor';
+  text: string;
 }

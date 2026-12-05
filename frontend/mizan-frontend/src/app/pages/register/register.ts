@@ -11,14 +11,14 @@ export class Register {
   private router = inject(Router);
 
   form = this.fb.nonNullable.group({
-    fullName: ['', [Validators.required, Validators.minLength(2)]],
-    businessName: ['', Validators.required],
-    activityType: ['', Validators.required],
-    governorate: ['', Validators.required],
-    delegation: [''],
+    fullName: ['', [Validators.required, Validators.maxLength(120)]],
+    businessName: ['', [Validators.required, Validators.maxLength(120)]],
+    activityType: ['', [Validators.required, Validators.maxLength(60)]],
+    governorate: ['', [Validators.required, Validators.maxLength(60)]],
+    delegation: ['', Validators.maxLength(60)],
     activityStartYear: [new Date().getFullYear(), [Validators.required, Validators.min(1900), Validators.max(2100)]],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(6)]],
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(255)]],
+    password: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(72)]],
   });
   loading = signal(false);
   error = signal('');
@@ -26,16 +26,17 @@ export class Register {
   invalid(name: keyof typeof this.form.controls) { const c = this.form.controls[name]; return c.touched && c.invalid; }
 
   submit() {
+    if (this.loading()) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.loading.set(true); this.error.set('');
     const v = this.form.getRawValue();
-    this.auth.register(v).subscribe({
-      // Compte créé -> connexion automatique
-      next: () => this.auth.login(v.email, v.password).subscribe({
-        next: () => this.router.navigateByUrl('/dashboard'),
-        error: () => this.router.navigateByUrl('/connexion'),
-      }),
-      error: e => { this.error.set(errorMessage(e, "Inscription impossible. Cet email est peut-être déjà utilisé.")); this.loading.set(false); },
+    this.auth.register({
+      ...v, fullName: v.fullName.trim(), businessName: v.businessName.trim(),
+      activityType: v.activityType.trim(), governorate: v.governorate.trim(),
+      delegation: v.delegation.trim(), email: v.email.trim(),
+    }).subscribe({
+      next: () => this.router.navigate(['/dashboard'], { queryParams: { bienvenue: '1' } }),
+      error: e => { this.error.set(errorMessage(e, "Inscription impossible. Vérifie les informations saisies.")); this.loading.set(false); },
     });
   }
 }

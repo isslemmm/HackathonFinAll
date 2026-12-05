@@ -1,89 +1,69 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable, catchError, forkJoin, map, of, throwError } from 'rxjs';
+import { map, throwError } from 'rxjs';
 import { API_URL } from './config';
-import { Dashboard, DraftLine, Transaction, TxType } from './models';
+import { validCategory } from './categories';
+import { AdvisorReport, AdvisorTurn, Dashboard, DraftLine, MonitorReport, Transaction, TxType } from './models';
 import { tndToMillimes } from './money';
 
 let uid = 0;
-export const newUid = () => ++uid;
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+export const todayIso = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Tunis' }).format(new Date());
 
 export function emptyLine(type: TxType = 'REVENU'): DraftLine {
-  return { uid: newUid(), type, amountTnd: null, category: '', description: '', date: todayIso(), needsReview: false };
+  return { uid: ++uid, type, amountTnd: '', category: '', description: '', date: todayIso() };
+}
+
+interface TransactionResponse extends Omit<Transaction, 'type' | 'date'> {
+  type: 'REVENUE' | 'EXPENSE';
+  transactionDate: string;
 }
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
-  private http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
 
-  getTransactions(): Observable<Transaction[]> {
-    return this.http.get<Transaction[]>(`${API_URL}/api/transactions`);
+  getTransactions() {
+    return this.http.get<TransactionResponse[]>(`${API_URL}/api/transactions`).pipe(
+      map(rows => rows.map(({ type, transactionDate, ...row }): Transaction => ({
+        ...row, type: type === 'REVENUE' ? 'REVENU' : 'DEPENSE', date: transactionDate,
+      }))),
+    );
   }
 
-  getDashboard(): Observable<Dashboard> {
+  getDashboard() {
     return this.http.get<Dashboard>(`${API_URL}/api/dashboard`);
   }
 
-  /**
-   * POST /api/transactions/parse – l'IA propose, RIEN n'est sauvegardé.
-   * `available:false` quand la route n'existe pas encore (404/0) -> saisie manuelle.
-   * Hypothèse de format (à confirmer avec isslemmm) :
-   *   { lines: [{ type, amountMillimes, category, description, date, needsReview, reviewReason }] }  ou  tableau direct.
-   */
-  parse(text: string): Observable<{ available: boolean; lines: DraftLine[] }> {
-    return this.http.post<any>(`${API_URL}/api/transactions/parse`, { text }).pipe(
-      map(res => {
-        const raw: any[] = Array.isArray(res) ? res : (res?.lines ?? res?.transactions ?? []);
-        return { available: true, lines: raw.map(r => this.toDraft(r)) };
-      }),
-      catchError((e: HttpErrorResponse) =>
-        e.status === 404 || e.status === 0 ? of({ available: false, lines: [] as DraftLine[] }) : throwError(() => e))
-    );
+  createTransaction(line: DraftLine) {
+    const amountMillimes = tndToMillimes(line.amountTnd);
+    if (amountMillimes === null || !validCategory(line.type, line.category) || !line.date) {
+      return throwError(() => new Error('Montant, date ou catégorie invalide.'));
+    }
+    return this.http.post<TransactionResponse>(`${API_URL}/api/transactions`, {
+      type: line.type === 'REVENU' ? 'REVENUE' : 'EXPENSE',
+      amountMillimes,
+      category: line.category,
+      description: line.description.trim(),
+      transactionDate: line.date,
+    }, { timeout: 20_000 });
   }
 
-  /**
-   * POST /api/transactions/confirm. Tant que la route n'existe pas : repli sur POST /api/transactions ligne par ligne.
-   */
-  confirm(lines: DraftLine[]): Observable<unknown> {
-    const txs: Transaction[] = lines.map(l => ({
-      type: l.type, amountMillimes: tndToMillimes(l.amountTnd ?? 0),
-      category: l.category.trim(), description: l.description.trim(), date: l.date,
-    }));
-    return this.http.post(`${API_URL}/api/transactions/confirm`, { lines: txs }).pipe(
-      catchError((e: HttpErrorResponse) =>
-        e.status === 404 || e.status === 405
-          ? forkJoin(txs.map(t => this.http.post(`${API_URL}/api/transactions`, t)))
-          : throwError(() => e))
-    );
+  analyzeMonitor(month: string) {
+    return this.http.post<MonitorReport>(`${API_URL}/api/ai/monitor/analyze`, { month });
   }
 
-  downloadPassport(): Observable<Blob> {
-    return this.http.get(`${API_URL}/api/passport/pdf`, { responseType: 'blob' });
-  }
-
-  private toDraft(r: any): DraftLine {
-    const millimes = r.amountMillimes ?? (r.amountTnd != null ? tndToMillimes(r.amountTnd) : null);
-    return {
-      uid: newUid(),
-      type: r.type === 'DEPENSE' ? 'DEPENSE' : 'REVENU',
-      amountTnd: millimes != null ? millimes / 1000 : null,
-      category: r.category ?? '',
-      description: r.description ?? '',
-      date: r.date ?? todayIso(),
-      needsReview: !!(r.needsReview ?? r.aVerifier ?? r.flag),
-      reviewReason: r.reviewReason ?? r.reason ?? undefined,
-    };
+  askAdvisor(month: string, question: string, history: AdvisorTurn[]) {
+    return this.http.post<AdvisorReport>(`${API_URL}/api/ai/advisor/ask`, { month, question, history });
   }
 }
 
-/** Message d'erreur lisible à partir d'une erreur HTTP. */
 export function errorMessage(e: unknown, fallback = 'Une erreur est survenue. Réessaie dans un instant.'): string {
-  const err = e as HttpErrorResponse;
-  if (err?.status === 0) return 'Impossible de joindre le serveur. Vérifie que le backend tourne sur le port 8081.';
-  const body = err?.error;
-  if (typeof body === 'string' && body.length < 200) return body;
-  if (body?.message && typeof body.message === 'string') return body.message;
-  if (err?.status === 401) return 'Email ou mot de passe incorrect.';
+  if (!(e instanceof HttpErrorResponse)) return fallback;
+  if (e.status === 0) return 'Impossible de joindre MIZAN. Vérifie la connexion au serveur.';
+  if (e.status === 401) return 'Email ou mot de passe incorrect, ou session expirée.';
+  if (e.status === 409) return 'Cette adresse email est déjà utilisée.';
+  if (e.status === 502 || e.status === 503 || e.status === 504) return 'Le service est temporairement indisponible.';
+  if (typeof e.error === 'string' && e.error.length < 200 && !e.error.trimStart().startsWith('<')) return e.error;
+  if (e.status === 400 || e.status === 422) return 'Vérifie les informations saisies.';
   return fallback;
 }
