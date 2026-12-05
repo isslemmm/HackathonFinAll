@@ -1,0 +1,49 @@
+<section class="hero">
+  <div class="container hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">Carnet de caisse digital</p>
+      <h1>Ton activité.<br /><span class="accent">Ton identité financière.</span></h1>
+      <p class="lead">
+        Écris chaque jour ce que tu as gagné et dépensé, comme tu parles. MIZAN range tout.
+        Quand tu en as besoin, tu génères ton passeport financier en PDF.
+      </p>
+      <div class="row">
+        @if (auth.isLoggedIn()) {
+          <a routerLink="/saisie" class="btn btn-primary">Noter ma journée →</a>
+          <a routerLink="/dashboard" class="btn btn-outline">Mon tableau de bord</a>
+        } @else {
+          <a routerLink="/inscription" class="btn btn-primary">Commencer →</a>
+          <a routerLink="/connexion" class="btn btn-outline">Se connecter</a>
+        }
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true"><img src="img/hero-textile.jpg" alt="" width="720" height="382" /></div>
+  </div>
+</section>
+
+<section class="container features" aria-labelledby="features-title">
+  <h2 id="features-title" class="sr-only">Comment ça marche</h2>
+  <article class="card card-accent burgundy">
+    <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10h36v22H20l-8 7v-7H6z"/><path d="M14 18h20M14 25h12"/></svg>
+    <h3>Écris comme tu parles</h3>
+    <p>Darija, arabizi, français ou un mélange : « el youm bi3t 300 dinars w chrit stock b 140 ».</p>
+  </article>
+  <article class="card card-accent">
+    <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 5l15 6v11c0 10-6.5 17-15 21C15.500 39 9 32 9 22V11z"/><path d="M17 24l5 5 9-10"/></svg>
+    <h3>Tu valides, toujours</h3>
+    <p>L'IA propose des lignes. Rien n'est enregistré tant que tu n'as pas cliqué sur « Confirmer ».</p>
+  </article>
+  <article class="card card-accent gold">
+    <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4h18l9 9v31H11z"/><path d="M29 4v9h9"/><path d="M17 24h14M17 31h14M17 38h8"/></svg>
+    <h3>Ton passeport financier</h3>
+    <p>Un PDF de 4 pages qui montre ton activité réelle : déclarée ou justifiée, jamais « vérifiée ».</p>
+  </article>
+</section>
+
+<section class="container honest">
+  <div class="divider"><i></i></div>
+  <p>
+    <strong>MIZAN n'est ni une banque, ni un prêteur, ni un score de crédit.</strong>
+    Il t'aide à montrer ce que tu as déclaré et ce que tu peux prouver. C'est l'institution qui décide.
+  </p>
+</section>

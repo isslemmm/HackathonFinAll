@@ -1,0 +1,26 @@
+<header class="site-header">
+  <div class="container bar">
+    <a routerLink="/" class="brand" aria-label="MIZAN – accueil" (click)="close()">
+      <img src="img/logo-mark.png" alt="" width="56" height="30" />
+      <span class="brand-text">MIZAN</span>
+    </a>
+
+    <button class="burger" type="button" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="main-nav" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+
+    <nav id="main-nav" [class.open]="open()" aria-label="Navigation principale">
+      @if (auth.isLoggedIn()) {
+        <a routerLink="/saisie" routerLinkActive="active" (click)="close()">Saisie</a>
+        <a routerLink="/dashboard" routerLinkActive="active" (click)="close()">Tableau de bord</a>
+        <a routerLink="/transactions" routerLinkActive="active" (click)="close()">Transactions</a>
+        <span class="who">{{ auth.merchant()?.fullName }}</span>
+        <button type="button" class="btn btn-outline btn-sm" (click)="logout()">Se déconnecter</button>
+      } @else {
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="close()">Accueil</a>
+        <a routerLink="/inscription" routerLinkActive="active" (click)="close()">S'inscrire</a>
+        <a routerLink="/connexion" class="btn btn-primary btn-sm" (click)="close()">Se connecter →</a>
+      }
+    </nav>
+  </div>
+</header>
