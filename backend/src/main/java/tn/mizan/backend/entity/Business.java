@@ -17,6 +17,14 @@ public class Business {
     @Column(length = 60) private String delegation;
     @Column(name = "activity_start_year", nullable = false) private Short activityStartYear;
     @Column(name = "created_at", nullable = false) private LocalDateTime createdAt;
+
+    @PrePersist
+    private void initializeCreatedAt() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+
     public Integer getId() { return id; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

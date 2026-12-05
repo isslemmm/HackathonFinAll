@@ -22,8 +22,14 @@ public class Transaction {
     @Enumerated(EnumType.STRING) @Column(name = "input_method", nullable = false) private InputMethod inputMethod;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Provenance provenance = Provenance.DECLAREE;
     @Column(name = "validated_at", nullable = false) private LocalDateTime validatedAt;
-    @Column(name = "created_at", nullable = false, insertable = false, updatable = false) private LocalDateTime createdAt;
+    @Column(name = "created_at", nullable = false) private LocalDateTime createdAt;
     @Column(name = "deleted_at") private LocalDateTime deletedAt;
+
+    @PrePersist
+    private void initializeCreatedAt() {
+        if (createdAt == null) createdAt = LocalDateTime.now();
+    }
+
     public Integer getId() { return id; }
     public Business getBusiness() { return business; }
     public void setBusiness(Business business) { this.business = business; }

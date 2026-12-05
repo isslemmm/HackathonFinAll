@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.IOException;
+import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import java.time.LocalDate;
@@ -37,6 +39,12 @@ public class FinancialProfile {
     public JsonNode parseMetricsJson() {
         try { return parseJson(metricsJson); }
         catch (IOException ex) { throw new IllegalStateException("Stored financial metrics are not valid JSON", ex); }
+    }
+    public Map<String, Object> parseMetricsMap() {
+        JsonNode metrics = parseMetricsJson();
+        if (!metrics.isObject()) throw new IllegalStateException("Stored financial metrics must be a JSON object");
+        try { return JSON.readValue(metricsJson, new TypeReference<>() {}); }
+        catch (IOException ex) { throw new IllegalStateException("Stored financial metrics are not a JSON object", ex); }
     }
     public void setMetricsJson(String metricsJson) {
         try {
