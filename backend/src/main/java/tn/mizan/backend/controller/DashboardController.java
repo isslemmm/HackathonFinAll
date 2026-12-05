@@ -4,32 +4,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.mizan.backend.entity.Transaction;
-import tn.mizan.backend.repository.MerchantRepository;
+import tn.mizan.backend.repository.BusinessRepository;
 import tn.mizan.backend.repository.TransactionRepository;
 
-@RestController
-@RequestMapping("/api/dashboard")
+@RestController @RequestMapping("/api/dashboard")
 public class DashboardController {
-
-    public record DashboardResponse(long totalRevenusMillimes,
-                                    long totalDepensesMillimes,
-                                    long fluxNetMillimes) {}
-
+    public record DashboardResponse(long totalRevenusMillimes,long totalDepensesMillimes,long fluxNetMillimes) {}
     private final TransactionRepository transactions;
-    private final MerchantRepository merchants;
-
-    public DashboardController(TransactionRepository transactions, MerchantRepository merchants) {
-        this.transactions = transactions;
-        this.merchants = merchants;
-    }
-
+    private final BusinessRepository businesses;
+    public DashboardController(TransactionRepository transactions,BusinessRepository businesses) { this.transactions=transactions; this.businesses=businesses; }
     @GetMapping
-    public ResponseEntity<?> get(@RequestHeader("X-Merchant-Id") Long merchantId) {
-        if (!merchants.existsById(merchantId)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Commerçant inconnu");
-        }
-        long rev = transactions.sumByMerchantAndType(merchantId, Transaction.Type.REVENU);
-        long dep = transactions.sumByMerchantAndType(merchantId, Transaction.Type.DEPENSE);
-        return ResponseEntity.ok(new DashboardResponse(rev, dep, rev - dep));
+    public ResponseEntity<?> get(@RequestHeader("X-Merchant-Id") Integer userId) {
+        var business=businesses.findByUserId(userId).orElse(null);
+        if(business==null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Commerçant inconnu");
+        long rev=transactions.sumByBusinessAndType(business.getId(),Transaction.Type.REVENUE);
+        long dep=transactions.sumByBusinessAndType(business.getId(),Transaction.Type.EXPENSE);
+        return ResponseEntity.ok(new DashboardResponse(rev,dep,rev-dep));
     }
 }

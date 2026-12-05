@@ -1,65 +1,50 @@
 package tn.mizan.backend.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-import tn.mizan.backend.entity.Merchant;
-import tn.mizan.backend.repository.MerchantRepository;
+import tn.mizan.backend.entity.Business;
+import tn.mizan.backend.entity.User;
+import tn.mizan.backend.repository.BusinessRepository;
+import tn.mizan.backend.repository.UserRepository;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
-
-    public record RegisterRequest(
-            @NotBlank String fullName,
-            String activity,
-            String phone,
-            @NotBlank @Email String email,
-            @NotBlank @Size(min = 6) String password) {}
-
-    public record LoginRequest(
-            @NotBlank @Email String email,
-            @NotBlank String password) {}
-
-    public record MerchantResponse(Long id, String fullName, String activity, String phone, String email) {
-        static MerchantResponse from(Merchant m) {
-            return new MerchantResponse(m.getId(), m.getFullName(), m.getActivity(), m.getPhone(), m.getEmail());
-        }
+    public record RegisterRequest(@NotBlank @Size(max=120) String fullName,
+        @NotBlank @Email @Size(max=255) String email, @NotBlank @Size(min=6,max=72) String password,
+        @NotBlank @Size(max=120) String businessName, @NotBlank @Size(max=60) String activityType,
+        @NotBlank @Size(max=60) String governorate, @Size(max=60) String delegation,
+        @NotNull @Min(1900) @Max(2100) Integer activityStartYear) {}
+    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
+    public record AuthResponse(Integer userId, Integer businessId, String fullName, String businessName, String email) {
+        static AuthResponse from(User u, Business b) { return new AuthResponse(u.getId(), b.getId(), u.getFullName(), b.getName(), u.getEmail()); }
     }
-
-    private final MerchantRepository merchants;
+    private final UserRepository users;
+    private final BusinessRepository businesses;
     private final PasswordEncoder encoder;
-
-    public AuthController(MerchantRepository merchants, PasswordEncoder encoder) {
-        this.merchants = merchants;
-        this.encoder = encoder;
+    public AuthController(UserRepository users, BusinessRepository businesses, PasswordEncoder encoder) {
+        this.users=users; this.businesses=businesses; this.encoder=encoder;
     }
-
-    @PostMapping("/register")
+    @PostMapping("/register") @Transactional
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest req) {
-        if (merchants.existsByEmail(req.email())) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body("Email déjà utilisé");
-        }
-        Merchant m = new Merchant();
-        m.setFullName(req.fullName());
-        m.setActivity(req.activity());
-        m.setPhone(req.phone());
-        m.setEmail(req.email());
-        m.setPasswordHash(encoder.encode(req.password()));
-        merchants.save(m);
-        return ResponseEntity.status(HttpStatus.CREATED).body(MerchantResponse.from(m));
+        if (users.existsByEmail(req.email())) return ResponseEntity.status(HttpStatus.CONFLICT).body("Email déjà utilisé");
+        User user = new User(); user.setFullName(req.fullName()); user.setEmail(req.email()); user.setPasswordHash(encoder.encode(req.password()));
+        users.save(user);
+        Business business = new Business(); business.setUser(user); business.setName(req.businessName());
+        business.setActivityType(req.activityType()); business.setGovernorate(req.governorate()); business.setDelegation(req.delegation());
+        business.setActivityStartYear(req.activityStartYear().shortValue()); businesses.save(business);
+        return ResponseEntity.status(HttpStatus.CREATED).body(AuthResponse.from(user, business));
     }
-
-    @PostMapping("/login")
+    @PostMapping("/login") @Transactional(readOnly=true)
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest req) {
-        return merchants.findByEmail(req.email())
-                .filter(m -> encoder.matches(req.password(), m.getPasswordHash()))
-                .<ResponseEntity<?>>map(m -> ResponseEntity.ok(MerchantResponse.from(m)))
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Email ou mot de passe incorrect"));
+        return users.findByEmail(req.email()).filter(u -> encoder.matches(req.password(), u.getPasswordHash()))
+            .flatMap(u -> businesses.findByUserId(u.getId()).map(b -> AuthResponse.from(u,b)))
+            .<ResponseEntity<?>>map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Email ou mot de passe incorrect"));
     }
 }
