@@ -3,6 +3,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from random import uniform
 from typing import Protocol
 
 import httpx
@@ -106,11 +107,18 @@ class GeminiInterpreter:
         if not self._api_key:
             diagnostic("KEY_MISSING", stage=stage)
             return None
+        loop = asyncio.get_running_loop()
+        # Cap cumulative latency while honoring a longer explicit single-attempt timeout.
+        budget = max(20.0, self.timeout_seconds) if attempts > 1 else self.timeout_seconds
+        deadline = loop.time() + budget
         for attempt in range(1, attempts + 1):
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                return None
             status = None
             retryable = False
             try:
-                async with asyncio.timeout(self.timeout_seconds):
+                async with asyncio.timeout(min(self.timeout_seconds, remaining)):
                     text = await self._generate(package)
             except (TimeoutError, httpx.TimeoutException):
                 code, retryable = "TIMEOUT", True
@@ -132,7 +140,10 @@ class GeminiInterpreter:
             diagnostic(code, stage=stage, attempt=attempt, status=status)
             if not retryable or attempt == attempts:
                 return None
-            await asyncio.sleep(0.25 * 2 ** (attempt - 1))
+            delay = uniform(0.25, 0.375) * 2 ** (attempt - 1)
+            if delay >= deadline - loop.time():
+                return None
+            await asyncio.sleep(delay)
         return None
 
 
@@ -154,5 +165,6 @@ def provider_error_code(exc: errors.APIError) -> str:
                 return "INVALID_STRUCTURED_OUTPUT"
     return {
         401: "AUTHENTICATION_FAILED", 403: "AUTHENTICATION_FAILED",
-        404: "MODEL_UNAVAILABLE", 408: "TIMEOUT", 429: "RATE_LIMITED", 504: "TIMEOUT",
+        404: "MODEL_UNAVAILABLE", 408: "TIMEOUT", 429: "RATE_LIMITED",
+        503: "PROVIDER_UNAVAILABLE", 504: "TIMEOUT",
     }.get(exc.code, "PROVIDER_ERROR")

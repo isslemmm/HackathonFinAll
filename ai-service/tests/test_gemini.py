@@ -119,7 +119,7 @@ def test_live_gemini_structured_output(example, caplog):
 
 @pytest.mark.parametrize(("status", "event"), [
     (401, "AUTHENTICATION_FAILED"), (404, "MODEL_UNAVAILABLE"), (429, "RATE_LIMITED"),
-    (504, "TIMEOUT"), (400, "PROVIDER_ERROR"),
+    (503, "PROVIDER_UNAVAILABLE"), (504, "TIMEOUT"), (400, "PROVIDER_ERROR"),
 ])
 def test_gemini_diagnostics_do_not_log_provider_messages(monkeypatch, caplog, status, event):
     client = GeminiInterpreter("fictional", "test-model", 1)
@@ -182,3 +182,63 @@ def test_gemini_hypothesis_stays_conditional_and_numeric_free(example, wording, 
     hypothesis = result.insights[0].hypotheses[0].text
     assert (hypothesis == wording) == accepted
     assert result.insights[0].hypotheses[0].evidence_refs
+
+
+def test_503_retries_with_jitter(monkeypatch, caplog):
+    client = GeminiInterpreter("fictional", "test-model", 1)
+    attempts, pauses = [], []
+
+    async def generate(_):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise errors.ServerError(503, {"error": {"message": "provider unavailable"}})
+        return VALID
+
+    async def sleep(delay):
+        pauses.append(delay)
+
+    monkeypatch.setattr(client, "_generate", generate)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    with caplog.at_level("INFO", logger="mizan.gemini"):
+        result = asyncio.run(client.interpret({}))
+    assert validate_choices(result, SUPPORTED) == {"i0": "review"}
+    assert len(attempts) == 2 and len(pauses) == 1
+    assert 0.25 <= pauses[0] <= 0.375
+    assert caplog.records[0].gemini_event == "PROVIDER_UNAVAILABLE"
+
+
+def test_retry_respects_remaining_budget(monkeypatch):
+    client = GeminiInterpreter("fictional", "test-model", 19.75)
+    remaining_timeouts = []
+    timeout_context = asyncio.timeout
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        original_time = loop.time
+        elapsed = 0
+
+        async def generate(_):
+            nonlocal elapsed
+            if len(remaining_timeouts) == 1:
+                elapsed += 19.5
+                raise errors.ServerError(503, {"error": {"message": "provider unavailable"}})
+            return VALID
+
+        async def sleep(delay):
+            nonlocal elapsed
+            elapsed += delay
+
+        def timeout(value):
+            remaining_timeouts.append(value)
+            return timeout_context(value)
+
+        monkeypatch.setattr(loop, "time", lambda: original_time() + elapsed)
+        monkeypatch.setattr(client, "_generate", generate)
+        monkeypatch.setattr(asyncio, "sleep", sleep)
+        monkeypatch.setattr(asyncio, "timeout", timeout)
+        monkeypatch.setattr("app.llm_client.uniform", lambda *_: 0.25)
+        return await client.interpret({})
+
+    assert validate_choices(asyncio.run(run()), SUPPORTED) == {"i0": "review"}
+    assert remaining_timeouts[0] == 19.75
+    assert 0 < remaining_timeouts[1] <= 0.25
