@@ -59,7 +59,7 @@ def test_monitor_schema_and_diagnosis(example, fake_provider, with_provider):
 def test_advisor_intents_and_bounded_history(example, fake_provider):
     response = ask(example, "Why did my cash flow deteriorate this month?")
     result = AdvisorResponse.model_validate_json(response.text)
-    assert "expenses by +1,900 DT" in result.answer
+    assert "expenses rose by 1,900 DT" in result.answer
     assert any(item.metric == "net_flow_change" and item.value == -1_700_000 for item in result.evidence)
     assert result.hypotheses
     result = ask(example, "Which expenses increased the most?").json()

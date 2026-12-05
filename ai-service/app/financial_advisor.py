@@ -1,11 +1,15 @@
-from .advisor_intent import choose_intent, known_category, normalize, parse_scenario
-from .evidence_validator import index_evidence, verified_choices
+from .advisor_context import (
+    CORRECTION, INSTALLMENTS, PRONOUN, corrected_subject, inventory_declarations, merchant_history, referenced_target,
+)
+from .advisor_intent import choose_intent, intent_candidates, known_category, matched, normalize, parse_scenario
+from .evidence_validator import index_evidence
 from .financial_analytics import current_evidence
 from .financial_patterns import PatternThresholds
-from .financial_reasoning import GUIDANCE, analyze, build_insights, highlighted, insight_id, observed
+from .financial_reasoning import Analysis, GUIDANCE, analyze, build_insights, highlighted, insight_id, observed
 from .financial_response import FinancialResponseComposer, localize
-from .llm_client import Interpreter, diagnostic, provider_source
-from .scenario_simulator import ScenarioUnavailable, simulate_scenario
+from .llm_client import Interpreter, provider_source
+from .scenario_simulator import ScenarioUnavailable
+from .scenario_response import scenario_response
 from .schemas import AdvisorRequest, AdvisorResponse, Language, ScenarioRequest, Statement
 
 
@@ -63,6 +67,17 @@ def missing_answer(language: Language, limitations: list[str], kind: str) -> Adv
                        "The available records are insufficient to assess this purchase, liquidity, or solvency."),
                       ("Quel est le solde disponible et quelles échéances sont déjà engagées ?",
                        "What available balance and committed payments should be included?")),
+        "scenario_subject": (
+            ("Le poste visé par cette baisse reste ambigu.", "The item you want to adjust is ambiguous."),
+            ("Parlez-vous des recettes, des dépenses totales ou d’un poste précis ?",
+             "Do you mean revenue, total expenses, or a specific expense category?"),
+        ),
+        "installments": (
+            ("Le montant et la date de chaque versement déterminent son effet sur le flux de la période.",
+             "The amount and date of each installment determine its effect on that period’s flow."),
+            ("Quels montants paierez-vous à quelles dates ?",
+             "How much will you pay on each date?"),
+        ),
         "scenario": (("Précisez un seul changement hypothétique en pourcentage ou en TND.",
                       "Specify one hypothetical change as a percentage or a TND amount."),
                      ("Quel montant ou pourcentage voulez-vous appliquer, et à quel poste ?",
@@ -82,65 +97,11 @@ def missing_answer(language: Language, limitations: list[str], kind: str) -> Adv
                     ("Souhaitez-vous examiner les recettes, les dépenses, les justificatifs ou un scénario ?",
                      "Would you like to review revenue, expenses, documentation, or a scenario?")),
     }
-    diagnostic("FALLBACK_USED", stage="advisor_clarification")
     answer, question = messages[kind]
     text = localize(language, answer)
     return AdvisorResponse(answer=text, limitations=limitations,
                            missing_information=[Statement(kind="MISSING_INFORMATION", text=text)],
                            follow_up_question=localize(language, question))
-
-
-async def scenario_answer(
-    request: AdvisorRequest, scenario: ScenarioRequest, limitations: list[str], interpreter: Interpreter,
-    *, equipment: bool = False,
-) -> AdvisorResponse:
-    language = request.language
-    try:
-        result = simulate_scenario(request.context.current, scenario, language)
-    except ScenarioUnavailable as exc:
-        return missing_answer(language, limitations, str(exc))
-    composer = FinancialResponseComposer(language, request.context.current.period, result.evidence)
-    net = composer.get("scenario_net_flow")
-    change = composer.get("scenario_net_flow_change")
-    answer = composer.scenario()
-    if equipment:
-        cost = composer.get("scenario_adjustment")
-        amount = composer.display(cost)
-        answer = composer.phrase(
-            f"En supposant un paiement comptant unique de {amount}, voici l’effet sur une période comme celle de référence. ",
-            f"Assuming one upfront payment of {amount}, here is the effect on a period like the reference period. ",
-        ) + answer + " " + composer.phrase(
-            "Pour décider, comparez votre solde disponible et vos encaissements attendus avec le prix de la machine et les échéances déjà engagées.",
-            "To decide, compare available cash and expected receipts with the machine price and payments already committed.",
-        )
-    options = {"obligations": {"e0"}}
-    if not equipment:
-        options["timing"] = {"e1"}
-    package = {
-        "mode": "scenario", "language": language,
-        "items": [{"item": "i0", "pattern": "SIMULATED_NET_FLOW",
-                   "options": {key: sorted(refs) for key, refs in options.items()},
-                   "evidence": [
-                       {"ref": "e0", "metric": net.metric, "value": str(net.value), "unit": net.unit},
-                       {"ref": "e1", "metric": change.metric, "value": str(change.value), "unit": change.unit},
-                   ]}],
-    }
-    selected = (await verified_choices(interpreter, package, {"i0": options})).get("i0")
-    option = selected.option if selected else "obligations"
-    guide = GUIDANCE[option]
-    return AdvisorResponse(
-        answer=answer, observed_facts=[observed(item, language) for item in highlighted(result.evidence, composer)],
-        used_evidence_refs=[item.evidence_id for item in result.evidence], evidence=result.evidence,
-        limitations=[*limitations, *result.assumptions], scenario=result,
-        missing_information=[Statement(kind="MISSING_INFORMATION", text=localize(language, guide.missing))],
-        recommended_actions=[Statement(kind="RECOMMENDED_ACTION", text=localize(language, guide.action),
-                                       evidence_refs=[change.evidence_id if option == "timing" else net.evidence_id])],
-        follow_up_question=composer.phrase(
-            "Quel est votre solde disponible après les paiements déjà engagés ?",
-            "What cash will be available after your existing payment commitments?",
-        ) if equipment else None,
-        generation_source=provider_source(interpreter) if selected else "DETERMINISTIC_FALLBACK",
-    )
 
 
 def decision_text(
@@ -226,9 +187,23 @@ async def advise(
     analysis = analyze(context, language, thresholds)
     question = normalize(request.question)
     if request.scenario is not None:
-        return await scenario_answer(request, request.scenario, analysis.limitations, interpreter)
-    intent = await choose_intent(question, language, interpreter)
+        return render_scenario(request, request.scenario, analysis)
+    history = merchant_history(request.history)
     categories = set(context.current.expense_breakdown)
+    if matched(INSTALLMENTS, question):
+        return missing_answer(language, analysis.limitations, "installments")
+    if matched(PRONOUN, question) and not referenced_target([question]):
+        target = referenced_target(history)
+        if target is None:
+            return missing_answer(language, analysis.limitations, "scenario_subject")
+        question = f"{question} {target}"
+    declarations_category, declaration_flags = (
+        (None, []) if "scenario" in intent_candidates(question)
+        else inventory_declarations(question, history, categories)
+    )
+    corrected = corrected_subject(question)
+    corrected_category = known_category(corrected, categories) if matched(CORRECTION, question) else None
+    intent = "expense" if declarations_category or corrected_category else await choose_intent(question, language, interpreter)
     index = index_evidence(analysis.evidence)
     referenced = next((pattern for pattern in analysis.patterns
                        if insight_id(pattern, index) == request.previous_insight_id), None)
@@ -236,12 +211,16 @@ async def advise(
         previous = next((turn for turn in reversed(request.history) if turn.role == "merchant"), None)
         if referenced is None and previous:
             question = normalize(previous.text)
-            intent = await choose_intent(question, language, interpreter)
+            if matched(CORRECTION, question):
+                corrected_category = known_category(corrected_subject(question), categories)
+            intent = "expense" if corrected_category else await choose_intent(question, language, interpreter)
+            if intent in ("scenario", "equipment"):
+                return missing_answer(language, analysis.limitations, "scenario")
     if intent in ("scenario", "equipment"):
         scenario = parse_scenario(question, categories, equipment_purchase=intent == "equipment")
         if scenario is None:
             return missing_answer(language, analysis.limitations, "scenario" if intent == "scenario" else "liquidity")
-        return await scenario_answer(request, scenario, analysis.limitations, interpreter, equipment=intent == "equipment")
+        return render_scenario(request, scenario, analysis)
     if intent == "liquidity":
         return missing_answer(language, analysis.limitations, "liquidity")
 
@@ -253,7 +232,8 @@ async def advise(
     if referenced is not None and (topic not in COVERED or referenced.pattern_code in codes):
         relevant = [referenced, *(pattern for pattern in relevant if pattern != referenced)]
 
-    category = known_category(question, categories) if topic == "expense" else None
+    category = (declarations_category or corrected_category or known_category(question, categories)
+                if topic == "expense" else None)
     if intent == "supplier" and not category:
         category = next((name for name in ("stock_purchases", "stock", "materials") if name in categories), None)
     if category and category not in categories:
@@ -278,6 +258,11 @@ async def advise(
                 value = composer.display(variability)
                 text += composer.phrase(f" La variabilité des recettes atteint {value}.",
                                         f" Recorded revenue variability is {value}.")
+    # A category correction must not render a broader insight about another cost driver.
+    if corrected_category:
+        relevant = [pattern for pattern in relevant if all(
+            index[ref].category in (None, corrected_category) for ref in pattern.evidence_refs
+        )]
     rendered = await build_insights(analysis, relevant[:1], context, language, interpreter)
     insight = rendered[0] if rendered else None
     if not text:
@@ -303,8 +288,6 @@ async def advise(
     if topic == "documentation" and composer.get("documented_share_pct") is None:
         limitations.append(composer.phrase("La part des écritures justifiées est indisponible.",
                                            "The proportion of entries with supporting documents is unavailable."))
-    if not insight:
-        diagnostic("FALLBACK_USED", stage="advisor_no_pattern")
     missing = insight.missing_information if insight else []
     if intent in ("health", "liquidity_improve", "data_gaps", "overview"):
         missing = [Statement(kind="MISSING_INFORMATION", text=localize(language, GUIDANCE["obligations"].missing))]
@@ -314,10 +297,58 @@ async def advise(
     refs = [item.evidence_id for item in highlighted(items, composer)]
     if action:
         recommendations = [Statement(kind="RECOMMENDED_ACTION", text=action, evidence_refs=refs)]
+    declarations = []
+    if category in {"stock", "stock_purchases"} and declaration_flags:
+        text, declarations, action, follow_up = inventory_reply(text, declaration_flags, composer)
+        recommendations = [Statement(kind="RECOMMENDED_ACTION", text=action, evidence_refs=refs)]
+    elif category in {"stock", "stock_purchases"} and intent == "expense" and follow_up is None:
+        follow_up = composer.phrase("Les quantités achetées ou les prix unitaires ont-ils changé ?",
+                                    "Did purchase quantities or unit prices change?")
     return AdvisorResponse(
-        answer=text, observed_facts=[observed(item, language) for item in highlighted(items, composer)],
+        answer=text, user_declarations=declarations,
+        observed_facts=[observed(item, language) for item in highlighted(items, composer)],
         used_evidence_refs=[item.evidence_id for item in items], evidence=items, limitations=limitations,
         hypotheses=insight.hypotheses if insight else [],
         missing_information=missing, recommended_actions=recommendations, follow_up_question=follow_up,
         generation_source=insight.generation_source if insight else "DETERMINISTIC_FALLBACK",
+        interpretation_status=(
+            ("FALLBACK" if insight.generation_source == "DETERMINISTIC_FALLBACK" else "ACCEPTED")
+            if insight and provider_source(interpreter) != "DETERMINISTIC_FALLBACK" else "NOT_REQUESTED"
+        ),
     )
+
+
+def render_scenario(request: AdvisorRequest, scenario: ScenarioRequest, analysis: Analysis) -> AdvisorResponse:
+    try:
+        return scenario_response(request, scenario, analysis.evidence, analysis.limitations)
+    except ScenarioUnavailable as exc:
+        return missing_answer(request.language, analysis.limitations, str(exc))
+
+
+def inventory_reply(
+    text: str, flags: list[str], composer: FinancialResponseComposer,
+) -> tuple[str, list[Statement], str, str]:
+    say = composer.phrase
+    descriptions = {
+        "more": ("Vous indiquez avoir acheté davantage de marchandises.",
+                 "You report purchasing larger quantities."),
+        "demand": ("Vous attendez davantage de clients. Cette attente ne confirme aucune hausse des ventes.",
+                   "You expect more customers. That expectation does not confirm an increase in sales."),
+        "left": ("Vous précisez qu’il vous reste du stock.",
+                 "Your latest update says you still have stock on hand."),
+        "sold": ("Vous indiquez avoir vendu tout votre stock.",
+                 "You report having sold all your stock."),
+    }
+    declarations = [Statement(kind="USER_DECLARATION", text=say(*descriptions[flag])) for flag in flags]
+    next_step = say(
+        "Comparez les quantités achetées et vendues ainsi que le stock restant avant de passer une nouvelle commande.",
+        "Compare quantities bought and sold and inventory on hand before placing another order.",
+    )
+    if "more" in flags and "demand" in flags:
+        next_step = say(
+            "Des achats supplémentaires peuvent aider à répondre à la demande si elle se confirme. Comparez les quantités vendues au stock restant avant de recommander.",
+            "Extra purchases may help meet demand if it materializes. Compare actual sales with stock on hand before reordering.",
+        )
+    question = say("Souhaitez-vous simuler une baisse des ventes ?",
+                   "Would you like to simulate a drop in sales?")
+    return " ".join([text, *(statement.text for statement in declarations), next_step]), declarations, next_step, question

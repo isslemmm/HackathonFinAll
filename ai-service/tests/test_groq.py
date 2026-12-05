@@ -109,6 +109,9 @@ def test_invalid_groq_output_runs_fallback(example, groq_settings, monkeypatch, 
     assert result["insights"][0]["generation_source"] == "DETERMINISTIC_FALLBACK"
     assert event in caplog.text and "FALLBACK_USED" in caplog.text
     assert "1,700 DT" in result["summary"]
+    advisor = ask(example, "Why did my cash flow fall?").json()
+    assert advisor["generation_source"] == "DETERMINISTIC_FALLBACK"
+    assert advisor["interpretation_status"] == "FALLBACK"
 
 
 def test_groq_monitor_advisor_and_scenarios(example, groq_settings, monkeypatch, caplog):
@@ -119,10 +122,12 @@ def test_groq_monitor_advisor_and_scenarios(example, groq_settings, monkeypatch,
         assert "89.47%" in result["summary"] and "17.14%" in result["insights"][1]["diagnosis"]
         diagnosis = ask(example, "Why did my cash flow fall?").json()
         assert diagnosis["generation_source"] == "GROQ" and "1,700 DT" in diagnosis["answer"]
+        assert diagnosis["interpretation_status"] == "ACCEPTED"
         scenario = ask(example, "What if sales decreased by 15%?").json()
-        assert scenario["generation_source"] == "GROQ" and "1,165 DT" in scenario["answer"]
+        assert scenario["generation_source"] == "DETERMINISTIC_FALLBACK" and "1,165 DT" in scenario["answer"]
+        assert scenario["interpretation_status"] == "NOT_REQUESTED"
         equipment = ask(example, "Should I buy a machine for 2,000 TND?").json()
-        assert equipment["generation_source"] == "GROQ" and "380 DT" in equipment["answer"]
+        assert equipment["generation_source"] == "DETERMINISTIC_FALLBACK" and "380 DT" in equipment["answer"]
     assert any(r.llm_event == "SUCCESS" and r.llm_provider == "groq" for r in caplog.records)
 
 

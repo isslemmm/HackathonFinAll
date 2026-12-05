@@ -236,8 +236,11 @@ FACT_LABELS: dict[str, Localized] = {
                                   "Change unallocated to comparable categories."),
     "comparable_period_count": ("Nombre de périodes comparables consécutives.",
                                 "Number of consecutive comparable periods."),
-    "scenario_net_flow": ("Flux net simulé sur la période de référence.", "Simulated net cash flow for the reference period."),
-    "scenario_net_flow_change": ("Variation simulée du flux net.", "Simulated change in net cash flow."),
+    "documented_share_pct": ("Part des opérations avec justificatif.", "Share of transactions with supporting documents."),
+    "documented_count": ("Opérations avec justificatif.", "Transactions with supporting documents."),
+    "transaction_count": ("Opérations enregistrées.", "Recorded transactions."),
+    "expense_share_pct": ("Part du poste dans les dépenses enregistrées.", "Category share of recorded expenses."),
+    "category_expenses": ("Montant enregistré pour le poste.", "Recorded category expenses."),
 }
 
 

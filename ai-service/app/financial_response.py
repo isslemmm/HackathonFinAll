@@ -80,6 +80,15 @@ class FinancialResponseComposer:
             key=lambda item: (-item.value, item.category),
         )
 
+    def movement(self, item: Evidence, subject: Localized, *, singular: bool = False) -> str:
+        self.used[item.evidence_id] = item
+        label = localize(self.language, subject)
+        if item.value == 0:
+            return label + self.phrase(" est resté stable" if singular else " sont restées stables", " stayed the same")
+        verb = self.phrase("augmenté" if item.value > 0 else "diminué", "rose" if item.value > 0 else "fell")
+        amount = self.amount(abs(item.value))
+        return self.phrase(f"{label} {'a' if singular else 'ont'} {verb} de {amount}", f"{label} {verb} by {amount}")
+
     def cashflow(self, *, drivers: bool = True) -> str:
         net = self.get("net_flow")
         change = self.get("net_flow_change")
@@ -96,17 +105,19 @@ class FinancialResponseComposer:
         variation = self.display(change, signed=True)
         if pct:
             variation += " / " + self.display(pct, signed=True)
-        text = self.phrase(
-            f"{self.window(change)}, le flux net enregistré est passé de {before} à {after} ({variation}).",
-            f"{self.window(change)}, recorded net cash flow moved from {before} to {after} ({variation}).",
-        )
+        if change.value == 0:
+            stable = self.movement(change, ("le flux net enregistré", "recorded net cash flow"), singular=True)
+            text = f"{self.window(change)}, {stable} " + self.phrase(f"à {after}.", f"at {after}.")
+        else:
+            text = self.phrase(
+                f"{self.window(change)}, le flux net enregistré est passé de {before} à {after} ({variation}).",
+                f"{self.window(change)}, recorded net cash flow moved from {before} to {after} ({variation}).",
+            )
         revenue, expenses = self.get("revenue_change"), self.get("expenses_change")
         if drivers and revenue and expenses:
-            r, e = self.display(revenue, signed=True), self.display(expenses, signed=True)
-            text += self.phrase(
-                f" Les recettes ont varié de {r} et les dépenses de {e}.",
-                f" Revenue changed by {r} and expenses by {e}.",
-            )
+            r = self.movement(revenue, ("Les recettes", "Revenue"))
+            e = self.movement(expenses, ("les dépenses", "expenses"))
+            text += f" {r} " + self.phrase("et", "and") + f" {e}."
             growing = self.growing_costs()
             if growing:
                 lead = growing[0]
@@ -134,9 +145,10 @@ class FinancialResponseComposer:
             f"Recorded expenses total {self.display(total)} for {self.period_label(total.period)}.",
         )
         if change:
-            text = self.phrase(
-                f"{self.window(change)}, les dépenses ont varié de {self.display(change, signed=True)} pour atteindre {self.display(total)}.",
-                f"{self.window(change)}, expenses changed by {self.display(change, signed=True)} to {self.display(total)}.",
+            movement = self.movement(change, ("les dépenses", "expenses"))
+            text = f"{self.window(change)}, {movement} " + self.phrase(
+                f"pour atteindre {self.display(total)}." if change.value else f"à {self.display(total)}.",
+                f"to {self.display(total)}." if change.value else f"at {self.display(total)}.",
             )
         drivers = []
         for item in self.growing_costs()[:3]:
@@ -177,15 +189,4 @@ class FinancialResponseComposer:
         return self.phrase(
             f"Les recettes enregistrées atteignent {self.display(total)} sur {self.period_label(total.period)}.",
             f"Recorded revenue totals {self.display(total)} for {self.period_label(total.period)}.",
-        )
-
-    def scenario(self) -> str:
-        revenue, expenses, flow = (self.get(metric) for metric in ("scenario_revenue", "scenario_expenses", "scenario_net_flow"))
-        if revenue is None or expenses is None or flow is None:
-            return ""
-        r, e, f = self.display(revenue), self.display(expenses), self.display(flow)
-        window = self.period_label(flow.period)
-        return self.phrase(
-            f"Dans ce scénario appliqué à {window}, les recettes seraient de {r}, les dépenses de {e} et le flux net de {f}.",
-            f"In this scenario for {window}, revenue would be {r}, expenses {e}, and net cash flow {f}.",
         )

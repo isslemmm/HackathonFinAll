@@ -132,18 +132,19 @@ def parse_scenario(question: str, categories: set[str], *, equipment_purchase: b
     up, down = matched(UP, question), matched(DOWN, question)
     targets = [name for name, pattern in CATEGORY_WORDS.items() if matched(pattern, question)]
     revenue = matched(REVENUE, question)
+    expenses = matched(EXPENSE, question)
     category = known_category(question, categories)
     exceptional = matched(r"\b(?:one-time|one off|ponctuel\w*|exceptionnel\w*|planned|prevu\w*)\b", question)
     one_time = (equipment_purchase or exceptional) and not revenue and len(targets) <= 1 and unit != "%" and not down
     if one_time:
         target, category = "one_time_expense", None
-    elif len(targets) + revenue > 1 or up == down:
+    elif len(targets) + revenue > 1 or (revenue and expenses) or up == down:
         return None
     elif revenue:
         target = "revenue"
     elif category:
         target = "expense_category"
-    elif matched(EXPENSE, question):
+    elif expenses:
         target = "expenses"
     else:
         return None

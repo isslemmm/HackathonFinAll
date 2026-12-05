@@ -80,11 +80,17 @@ jq '{context, language, question: "Why did my cash flow deteriorate this month?"
     -H 'Content-Type: application/json' --data-binary @-
 ```
 
+For a follow-up, send the prior merchant and Advisor messages in `history`. The service uses merchant turns locally to resolve supported references, such as a pronoun referring to revenue or a correction from stock to rent. It asks for clarification when the topic or the payment schedule is unclear. Stock and demand updates are returned in `user_declarations` as `USER_DECLARATION` statements without evidence IDs. They do not change the recorded figures. Raw messages remain outside provider requests.
+
 The same request supports “What would happen if sales decreased by 15%?” Recorded baseline revenue of 8,100 TND becomes a simulated 6,885 TND. Expenses stay at 5,720 TND, so simulated net flow is 1,165 TND.
 
 For unambiguous scenario input, send `scenario` with `target` (`revenue`, `expenses`, `expense_category`, or `one_time_expense`) and exactly one of signed `change_millimes` or `change_percent`. Category scenarios also require `category`. One-time expenses require a positive millime amount. For example, `{"target":"revenue","change_percent":"-15"}`. Percentage adjustments are rounded to the nearest millime, with ties rounded away from zero. Other recorded inputs stay fixed. A simulation describes a change to the reference period, with future results and available cash outside its scope.
 
 For an equipment purchase, the Advisor can model the stated price as a single upfront payment. On the fictional reference period, a 2,000 DT purchase reduces the simulated net flow to 380 DT. The purchase decision still needs available balances, expected receipts and committed payments.
+
+Advisor scenario responses use `observed_facts` for the recorded baseline, `user_assumptions` for `USER_ASSUMPTION` statements, and `simulated_results` for `SIMULATED_RESULT` statements. Each of these scenario statements links to its corresponding evidence through `evidence_refs`. The existing scenario evidence IDs and millime values are preserved. Spring Boot and Angular can render these groups separately.
+
+Scenario calculations report `scenario.calculation_source: DETERMINISTIC` and make no provider request. The existing `generation_source: DETERMINISTIC_FALLBACK` value remains for compatibility. For the financial interpretation, `interpretation_status` distinguishes `NOT_REQUESTED` from `FALLBACK` when a requested provider interpretation was unavailable or rejected. `ACCEPTED` accompanies a validated provider interpretation used in the answer.
 
 ## Analyses and data sufficiency
 
@@ -124,7 +130,7 @@ The selected provider receives bounded evidence summaries, predefined activity/c
 
 The fallback uses the same evidence, diagnosis and conditional guidance. It handles missing keys, unsupported models, transport failures, rate limits, timeouts and invalid output. Transient failures get at most one retry after a jittered delay of 250–375 ms, subject to the total budget. A Groq failure falls back directly to deterministic mode without calling Gemini. The Advisor routes common French and English questions locally and validates and calculates scenarios deterministically.
 
-An insight or Advisor answer reports `GROQ` or `GEMINI` when the selected provider’s response passed schema and evidence validation and informed the returned interpretation. A locally composed answer without an accepted interpretation reports `DETERMINISTIC_FALLBACK`, even if a provider was used only to classify intent.
+An insight or Advisor answer reports `GROQ` or `GEMINI` when the selected provider’s response passed schema and evidence validation and informed the returned interpretation. A locally composed answer without an accepted interpretation reports `DETERMINISTIC_FALLBACK`, even if a provider was used only to classify intent. Use the Advisor’s `interpretation_status` to distinguish intentional local answers from interpretation fallback.
 
 The `mizan.groq`, `mizan.gemini` and `mizan.llm` INFO loggers record the selected provider, model, stage, HTTP status when available, elapsed attempt time, retries and validation outcome. The events distinguish valid JSON from accepted evidence references and record fallback separately. Logs omit credentials, raw provider errors, questions and evidence contents.
 

@@ -192,7 +192,10 @@ class Pattern(Contract):
 
 
 class Statement(Contract):
-    kind: Literal["OBSERVED_FACT", "POSSIBLE_HYPOTHESIS", "MISSING_INFORMATION", "RECOMMENDED_ACTION"]
+    kind: Literal[
+        "OBSERVED_FACT", "USER_ASSUMPTION", "SIMULATED_RESULT", "USER_DECLARATION",
+        "POSSIBLE_HYPOTHESIS", "MISSING_INFORMATION", "RECOMMENDED_ACTION",
+    ]
     text: str
     evidence_refs: list[str] = Field(default_factory=list)
 
@@ -223,6 +226,7 @@ class MonitorResponse(Contract):
 
 class ScenarioResult(Contract):
     kind: Literal["SCENARIO"] = "SCENARIO"
+    calculation_source: Literal["DETERMINISTIC"] = "DETERMINISTIC"
     adjustment: ScenarioRequest
     evidence: list[Evidence]
     assumptions: list[str]
@@ -230,6 +234,10 @@ class ScenarioResult(Contract):
 
 class AdvisorResponse(Contract):
     answer: str
+    user_assumptions: list[Statement] = Field(default_factory=list)
+    simulated_results: list[Statement] = Field(default_factory=list)
+    user_declarations: list[Statement] = Field(default_factory=list)
+    interpretation_status: Literal["NOT_REQUESTED", "ACCEPTED", "FALLBACK"] = "NOT_REQUESTED"
     observed_facts: list[Statement] = Field(default_factory=list)
     used_evidence_refs: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
