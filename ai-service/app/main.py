@@ -1,10 +1,9 @@
-from secrets import compare_digest
+from ipaddress import ip_address
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 
 from .financial_advisor import advise
@@ -15,18 +14,14 @@ from .schemas import AdvisorRequest, AdvisorResponse, HealthResponse, MonitorReq
 
 app = FastAPI(title="MIZAN AI")
 
-bearer = HTTPBearer(auto_error=False)
 
-
-def require_internal_access(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> None:
-    expected = setting("MIZAN_INTERNAL_API_KEY")
-    if len(expected) < 32:
-        raise HTTPException(status_code=503, detail="Internal service access is not configured")
-    if credentials is None or not compare_digest(credentials.credentials.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Invalid internal credentials",
-                            headers={"WWW-Authenticate": "Bearer"})
+def require_loopback(request: Request) -> None:
+    try:
+        is_loopback = request.client is not None and ip_address(request.client.host).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        raise HTTPException(status_code=403, detail="Internal endpoints require a loopback connection")
 
 
 def configured_interpreter() -> Interpreter:
@@ -54,7 +49,7 @@ def healthcheck() -> HealthResponse:
     return HealthResponse(status="ok", service="mizan-ai")
 
 
-@app.post("/internal/monitor/analyze", dependencies=[Depends(require_internal_access)])
+@app.post("/internal/monitor/analyze", dependencies=[Depends(require_loopback)])
 async def analyze_monitor(
     request: MonitorRequest,
     thresholds: Annotated[PatternThresholds, Depends(configured_thresholds)],
@@ -63,7 +58,7 @@ async def analyze_monitor(
     return await monitor(request, thresholds, interpreter)
 
 
-@app.post("/internal/advisor/ask", dependencies=[Depends(require_internal_access)])
+@app.post("/internal/advisor/ask", dependencies=[Depends(require_loopback)])
 async def ask_advisor(
     request: AdvisorRequest,
     thresholds: Annotated[PatternThresholds, Depends(configured_thresholds)],

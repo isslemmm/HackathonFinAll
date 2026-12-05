@@ -33,7 +33,6 @@ def example():
 @pytest.fixture
 def fake_provider(monkeypatch):
     fake = FakeInterpreter()
-    monkeypatch.setenv("MIZAN_INTERNAL_API_KEY", "fictional-test-key-not-for-deployment")
     monkeypatch.setenv("MIZAN_PATTERN_THRESHOLDS", "{}")
     app.dependency_overrides[configured_interpreter] = lambda: fake
     yield fake

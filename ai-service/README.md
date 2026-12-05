@@ -1,9 +1,9 @@
 # MIZAN AI service
 
-FastAPI provides on-demand financial diagnostics for MIZAN. The Monitor prioritizes dashboard findings. The Advisor selects relevant evidence for a merchant’s question and can run a hypothetical scenario. Both use the same read-only analytics prototype.
+FastAPI provides on-demand financial diagnostics for MIZAN. The Monitor prioritizes dashboard findings. The Advisor selects relevant evidence for a merchant’s question and can run a hypothetical scenario. Both use the same read-only analytics prototype and response composer. The composer uses localized labels, comparison periods, and figures rendered from deterministic evidence.
 
 ```text
-Angular → Spring Boot → authenticated FastAPI Monitor / Advisor
+Angular → Spring Boot → loopback FastAPI Monitor / Advisor
              ↕                       ↓
           MariaDB            validated financial context
                                      ↓
@@ -25,20 +25,19 @@ cd ai-service
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
 Dependencies are FastAPI, Pydantic, Uvicorn, HTTPX, Pytest, python-dotenv and Google’s `google-genai` SDK.
 
 | Setting | Behavior |
 | --- | --- |
-| `MIZAN_INTERNAL_API_KEY` | Set a random service token of at least 32 characters. Share it with Spring Boot through its private configuration. Both internal endpoints require `Authorization: Bearer …`. They return 503 when the token is unset and 401 for missing or incorrect credentials. |
 | `GEMINI_API_KEY` | Optional Google Gemini API key. Add it to the ignored `ai-service/.env` file or set it in the process environment. |
 | `GEMINI_MODEL` | Defaults to `gemini-3.8-flash`. Use a project-accessible model with JSON structured output support. |
 | `GEMINI_TIMEOUT_SECONDS` | Timeout per attempt, default 15 seconds and range 1–60. Invalid values use the default. |
 | `MIZAN_PATTERN_THRESHOLDS` | Optional JSON object with overrides for the thresholds below. An invalid override returns 503 from the internal endpoints. |
 
-Process environment variables override the local `.env` file. Keep internal routes on a private network or authenticated service mesh and use TLS between hosts. Spring Boot must authorize the merchant and create the context from that merchant’s records before sending it to FastAPI. Include the upstream time budget when setting the Gemini timeout.
+Process environment variables override the local `.env` file. The internal endpoints accept loopback connections without a service token. Run Spring Boot on the same host as FastAPI, keep proxy headers disabled, and keep the internal routes off public proxies. Spring Boot must authorize each merchant and build the context from their records before calling FastAPI. Include the upstream time budget when setting the Gemini timeout.
 
 Google’s model documentation lists Gemini 3.8 Flash and documents structured JSON generation. [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash), [Structured output](https://aistudio.google.com/docs/structured-output), [Python SDK](https://googleapis.github.io/python-genai/).
 
@@ -54,13 +53,10 @@ Both internal requests include a `context` object. Use `TND`, integer millimes w
 
 ### Proactive Monitor
 
-`POST /internal/monitor/analyze` accepts `context`, optional `language` (`fr` by default or `en`) and `max_insights` (default three, maximum eleven). Overlapping cash-flow comparison patterns share one dashboard slot. The response includes the full detected pattern list and global evidence alongside the prioritized insights, summary, limitations, and one top-level clarification and action when available.
-
-Use an exported local service token that matches the server.
+`POST /internal/monitor/analyze` accepts `context`, optional `language` (`fr` by default or `en`) and `max_insights` (default three, maximum eleven). Overlapping cash-flow and expense-spike patterns share one dashboard slot. The response includes the full detected pattern list and global evidence alongside the prioritized insights, summary, limitations, and one top-level clarification and action when available.
 
 ```bash
 curl --fail-with-body http://127.0.0.1:8000/internal/monitor/analyze \
-  -H "Authorization: Bearer ${MIZAN_INTERNAL_API_KEY}" \
   -H 'Content-Type: application/json' \
   --data-binary @fixtures/fictional_monitor_request.json
 ```
@@ -69,19 +65,20 @@ The fictional fixture shows revenue increasing by 200 TND and expenses increasin
 
 ### Interactive Advisor
 
-`POST /internal/advisor/ask` accepts `context`, `question`, optional `language`, up to six `history` turns (`merchant` or `advisor`, 500 characters each), optional `previous_insight_id` and optional structured `scenario`. A short follow-up can reuse a matching insight or the last merchant topic. History can guide intent, and verified evidence always comes from the financial context.
+`POST /internal/advisor/ask` accepts `context`, `question`, optional `language`, up to six `history` turns (`merchant` or `advisor`, 500 characters each), optional `previous_insight_id` and optional structured `scenario`. Supported goals include health and overview, cash flow and liquidity planning, sales and costs, inventory decisions, supplier investigation, equipment evaluation, financing preparation, and missing-data review. A short follow-up can reuse a matching insight or the last merchant topic. History can guide intent, and verified evidence always comes from the financial context.
 
 ```bash
 jq '{context, language, question: "Why did my cash flow deteriorate this month?"}' \
   fixtures/fictional_monitor_request.json |
   curl --fail-with-body http://127.0.0.1:8000/internal/advisor/ask \
-    -H "Authorization: Bearer ${MIZAN_INTERNAL_API_KEY}" \
     -H 'Content-Type: application/json' --data-binary @-
 ```
 
 The same request supports “What would happen if sales decreased by 15%?” Recorded baseline revenue of 8,100 TND becomes a simulated 6,885 TND. Expenses stay at 5,720 TND, so simulated net flow is 1,165 TND.
 
-For unambiguous scenario input, send `scenario` with `target` (`revenue`, `expense_category`, or `one_time_expense`) and exactly one of signed `change_millimes` or `change_percent`. Category scenarios also require `category`. One-time expenses require a positive millime amount. For example, `{"target":"revenue","change_percent":"-15"}`. Percentage adjustments are rounded to the nearest millime, with ties rounded away from zero. Other recorded inputs stay fixed. A simulation describes a change to the reference period, with future results and available cash outside its scope.
+For unambiguous scenario input, send `scenario` with `target` (`revenue`, `expenses`, `expense_category`, or `one_time_expense`) and exactly one of signed `change_millimes` or `change_percent`. Category scenarios also require `category`. One-time expenses require a positive millime amount. For example, `{"target":"revenue","change_percent":"-15"}`. Percentage adjustments are rounded to the nearest millime, with ties rounded away from zero. Other recorded inputs stay fixed. A simulation describes a change to the reference period, with future results and available cash outside its scope.
+
+For an equipment purchase, the Advisor can model the stated price as a single upfront payment. On the fictional reference period, a 2,000 DT purchase reduces the simulated net flow to 380 DT. The purchase decision still needs available balances, expected receipts and committed payments.
 
 ## Analyses and data sufficiency
 
@@ -117,9 +114,11 @@ Anomalies use the modified z-score `0.67448975 × deviation / MAD` with `mad_cut
 
 The engine detects changes, links comparable expense drivers, assembles the evidence, and selects plausible investigative hypotheses, missing information and conditional actions. Grocery and tailoring activity labels are recognized where applicable. For a grocery business, stock purchases are an operational category, and stock levels and purchase quantities still need confirmation.
 
-Gemini receives only bounded evidence summaries, predefined activity/category labels and request-local aliases. Raw questions, conversation history, identifiers, descriptions, documents, dates and secrets stay out of the provider payload. The provider selects among supported interpretation options and cites the associated aliases. Pydantic validates the strict response shape and the service validates each selected option and its evidence references before rendering local language templates. The service retains control of factual claims and every displayed figure.
+Gemini receives bounded evidence summaries, predefined activity/category labels and request-local aliases. For competing Advisor intents it can choose among supported goals using fixed semantic signals. Raw questions, conversation history, identifiers, descriptions, documents, dates and secrets stay out of the provider payload. The provider cites its option’s evidence aliases and can rephrase a related conditional hypothesis or question using bounded vocabulary. The service validates each selection, requires uncertainty markers on hypotheses, and replaces unsupported or numerical model wording with local text. The composer renders monetary amounts, percentages and comparisons from deterministic evidence.
 
-The fallback uses the same evidence, diagnosis and conditional guidance. It handles missing keys, unsupported models, transport failures, rate limits, timeout and invalid output. Transient failures get one retry after 250 ms. Structured generation can be disabled by clearing the key. The Advisor uses constrained French/English intent routing, including documented single-change scenario wording. Arbitrary conversation, forecasting, eligibility decisions and affordability conclusions are outside the implemented prototype.
+The fallback uses the same evidence, diagnosis and conditional guidance. It handles missing keys, unsupported models, transport failures, rate limits, timeout and invalid output. Transient failures get one retry after 250 ms. Structured generation can be disabled by clearing the key. The Advisor routes common French and English questions locally and uses deterministic parameter validation and calculation for scenarios. Open-domain conversation, forecasts and categorical eligibility or affordability conclusions are outside the prototype.
+
+The `mizan.gemini` logger emits structured `gemini_event`, `gemini_stage`, `gemini_attempt` and `gemini_status` fields at INFO. Enable that logger in your service log configuration. Events include `KEY_MISSING`, `MODEL_UNAVAILABLE`, `AUTHENTICATION_FAILED`, `RATE_LIMITED`, `TIMEOUT`, `PROVIDER_ERROR`, `INVALID_STRUCTURED_OUTPUT`, `EVIDENCE_VALIDATION_FAILED`, `GEMINI_SUCCESS` and `FALLBACK_USED`. Logs exclude raw provider errors and question or evidence contents.
 
 ## Spring Boot and Angular integration
 

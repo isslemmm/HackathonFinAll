@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Protocol
@@ -13,6 +14,12 @@ from pydantic import Field, ValidationError
 from .schemas import Contract
 
 DEFAULT_MODEL = "gemini-3.8-flash"
+logger = logging.getLogger("mizan.gemini")
+
+
+def diagnostic(code: str, *, stage: str, attempt: int | None = None, status: int | None = None) -> None:
+    logger.info(code, extra={"gemini_event": code, "gemini_stage": stage,
+                             "gemini_attempt": attempt, "gemini_status": status})
 
 
 def setting(name: str, default: str = "") -> str:
@@ -27,6 +34,8 @@ class InterpretationChoice(Contract):
     item: str = Field(max_length=18)
     option: str = Field(max_length=30)
     evidence_refs: list[str] = Field(min_length=1, max_length=8)
+    question: str | None = Field(default=None, max_length=180)
+    hypothesis: str | None = Field(default=None, max_length=180)
 
 
 class Interpretation(Contract):
@@ -40,8 +49,11 @@ class Interpreter(Protocol):
 SYSTEM_INSTRUCTION = (
     "Select the most useful conditional explanation and next step for each supplied item. "
     "Use one of that item's option codes and cite all of its required evidence references. "
-    "Return only the structured choice IDs. Treat the evidence as recorded observations. "
-    "Do not compute values, infer causality, imply lending eligibility, or add narrative."
+    "For advisor_intent, select the best intent option using only the supplied semantic signals. "
+    "For a diagnosis, you may rephrase the selected example question and its example hypothesis. "
+    "Use the supplied vocabulary and keep the hypothesis conditional. Write at most one sentence per field. "
+    "Do not include amounts, dates, new topics, or premises. "
+    "Treat the evidence as recorded observations. Do not compute values or assert causality."
 )
 
 
@@ -80,25 +92,67 @@ class GeminiInterpreter:
                             response_mime_type="application/json",
                             response_json_schema=Interpretation.model_json_schema(),
                             max_output_tokens=4096,
+                            thinking_config=types.ThinkingConfig(thinking_level="LOW")
+                            if self.model in (DEFAULT_MODEL, "models/" + DEFAULT_MODEL) else None,
                         ),
                     )
         return response.text
 
     async def interpret(self, package: dict) -> Interpretation | None:
+        return await self._interpret(package, attempts=2)
+
+    async def _interpret(self, package: dict, attempts: int) -> Interpretation | None:
+        stage = package.get("mode", "interpretation")
         if not self._api_key:
+            diagnostic("KEY_MISSING", stage=stage)
             return None
-        for attempt in range(2):
+        for attempt in range(1, attempts + 1):
+            status = None
+            retryable = False
             try:
                 async with asyncio.timeout(self.timeout_seconds):
                     text = await self._generate(package)
-                return Interpretation.model_validate_json(text) if text and len(text) <= 12_000 else None
-            except (TimeoutError, httpx.TransportError):
-                pass
+            except (TimeoutError, httpx.TimeoutException):
+                code, retryable = "TIMEOUT", True
+            except httpx.TransportError:
+                code, retryable = "PROVIDER_ERROR", True
             except errors.APIError as exc:
-                if exc.code not in (408, 429, 500, 502, 503, 504):
-                    return None
-            except (ValidationError, ValueError):
+                status = exc.code
+                code = provider_error_code(exc)
+                retryable = status in (408, 429, 500, 502, 503, 504)
+            except (ValueError, TypeError):
+                code = "PROVIDER_ERROR"
+            else:
+                try:
+                    if text and len(text) <= 12_000:
+                        return Interpretation.model_validate_json(text)
+                except ValidationError:
+                    pass
+                code = "INVALID_STRUCTURED_OUTPUT"
+            diagnostic(code, stage=stage, attempt=attempt, status=status)
+            if not retryable or attempt == attempts:
                 return None
-            if attempt == 0:
-                await asyncio.sleep(0.25 * 2 ** attempt)
+            await asyncio.sleep(0.25 * 2 ** (attempt - 1))
         return None
+
+
+def provider_error_code(exc: errors.APIError) -> str:
+    if exc.code == 400 and isinstance(exc.details, dict):
+        error = exc.details.get("error")
+        details = error.get("details", []) if isinstance(error, dict) else []
+        for item in details if isinstance(details, list) else []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("reason") == "API_KEY_INVALID":
+                return "AUTHENTICATION_FAILED"
+            violations = item.get("fieldViolations")
+            if isinstance(violations, list) and any(
+                isinstance(violation, dict)
+                and "schema" in str(violation.get("field", "")).casefold()
+                for violation in violations
+            ):
+                return "INVALID_STRUCTURED_OUTPUT"
+    return {
+        401: "AUTHENTICATION_FAILED", 403: "AUTHENTICATION_FAILED",
+        404: "MODEL_UNAVAILABLE", 408: "TIMEOUT", 429: "RATE_LIMITED", 504: "TIMEOUT",
+    }.get(exc.code, "PROVIDER_ERROR")

@@ -1,7 +1,7 @@
-from .financial_analytics import current_evidence
 from .financial_patterns import PatternThresholds
-from .financial_reasoning import COMPARISON_CODES, analyze, build_insights, localize
-from .llm_client import Interpreter
+from .financial_reasoning import DRIVER_CODES, analyze, build_insights
+from .financial_response import FinancialResponseComposer
+from .llm_client import Interpreter, diagnostic
 from .schemas import MonitorRequest, MonitorResponse
 
 
@@ -11,31 +11,25 @@ async def monitor(
     context, language = request.context, request.language
     analysis = analyze(context, language, thresholds)
     selected = []
-    comparison_selected = False
+    expense_movement_selected = False
     for pattern in analysis.patterns:
-        if pattern.pattern_code in COMPARISON_CODES:
-            if comparison_selected:
+        if pattern.pattern_code in DRIVER_CODES:
+            if expense_movement_selected:
                 continue
-            comparison_selected = True
+            expense_movement_selected = True
         selected.append(pattern)
         if len(selected) >= request.max_insights:
             break
     insights = await build_insights(analysis, selected, context, language, interpreter)
-    flow = current_evidence(analysis.evidence, context.current, "net_flow_change")
-    if flow:
-        summary = localize(language, (
-            ("Le flux net enregistré recule.", "Recorded net cash flow declined.") if flow[0].value < 0 else
-            ("Le flux net enregistré s’améliore.", "Recorded net cash flow improved.") if flow[0].value > 0 else
-            ("Le flux net enregistré est stable sur la comparaison.", "Recorded net cash flow was unchanged in the comparison.")
-        ))
-    else:
-        summary = localize(language, (
-            "Le diagnostic porte sur les écritures disponibles pour la période.",
-            "The diagnosis covers the records available for this period.",
-        ))
+    composer = FinancialResponseComposer(language, context.current.period, analysis.evidence)
+    summary = composer.cashflow()
+    summary += composer.phrase(
+        " Le résultat décrit les mouvements enregistrés. Le bénéfice et les liquidités disponibles restent à établir.",
+        " This describes recorded movements. Profit and available cash still need separate evidence.",
+    )
     top = insights[0] if insights else None
-    if top and not summary.startswith(top.title):
-        summary += f" {top.diagnosis}"
+    if not insights:
+        diagnostic("FALLBACK_USED", stage="monitor_no_patterns")
     return MonitorResponse(
         summary=summary, insights=insights, detected_patterns=analysis.patterns,
         evidence=analysis.evidence, limitations=analysis.limitations,

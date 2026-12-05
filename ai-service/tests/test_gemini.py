@@ -98,27 +98,87 @@ def test_sdk_request_and_valid_structured_response(monkeypatch):
 
 
 @pytest.mark.skipif(os.getenv("MIZAN_RUN_LIVE_GEMINI") != "1", reason="opt-in real Gemini request")
-def test_live_gemini_structured_output(example):
+def test_live_gemini_structured_output(example, caplog):
     client = GeminiInterpreter.from_environment()
     if not setting("GEMINI_API_KEY"):
         pytest.skip("Gemini key is not configured")
-    # Reuse the production evidence packaging and validation with one dashboard item.
-    # The manual probe disables application retries so this sends at most one request.
-    async def once(package):
-        async with asyncio.timeout(client.timeout_seconds):
-            payload = await client._generate(package)
-        return Interpretation.model_validate_json(payload)
 
     class SingleRequestInterpreter:
         async def interpret(self, package):
-            try:
-                return await once(package)
-            except (errors.APIError, TimeoutError, ValueError, TypeError, httpx.TransportError) as exc:
-                code = getattr(exc, "code", None)
-                raise pytest.fail.Exception(
-                    f"Live Gemini request failed ({type(exc).__name__}, status {code})", pytrace=False,
-                ) from None
+            return await client._interpret(package, attempts=1)
+
+    request = MonitorRequest.model_validate({**example, "max_insights": 1, "language": "fr"})
+    with caplog.at_level("INFO", logger="mizan.gemini"):
+        result = asyncio.run(monitor(request, PatternThresholds(), SingleRequestInterpreter()))
+    events = [
+        f"{record.gemini_event} (status {record.gemini_status})"
+        for record in caplog.records if record.name == "mizan.gemini"
+    ]
+    assert result.insights[0].generation_source == "GEMINI", ", ".join(events)
+
+
+@pytest.mark.parametrize(("status", "event"), [
+    (401, "AUTHENTICATION_FAILED"), (404, "MODEL_UNAVAILABLE"), (429, "RATE_LIMITED"),
+    (504, "TIMEOUT"), (400, "PROVIDER_ERROR"),
+])
+def test_gemini_diagnostics_do_not_log_provider_messages(monkeypatch, caplog, status, event):
+    client = GeminiInterpreter("fictional", "test-model", 1)
+
+    async def fail(_):
+        raise errors.ClientError(status, {"error": {"message": "raw provider data, fictional-key"}})
+
+    monkeypatch.setattr(client, "_generate", fail)
+    with caplog.at_level("INFO", logger="mizan.gemini"):
+        assert asyncio.run(client._interpret({"mode": "test"}, attempts=1)) is None
+    assert [(record.gemini_event, record.gemini_status) for record in caplog.records] == [(event, status)]
+    assert "fictional-key" not in caplog.text
+
+
+def test_invalid_gemini_clarification_is_replaced(example, caplog):
+    class FabricatedProvider:
+        async def interpret(self, package):
+            item, = package["items"]
+            option, refs = next(iter(item["options"].items()))
+            return Interpretation(choices=[
+                InterpretationChoice(item=item["item"], option=option, evidence_refs=refs,
+                                     question="Did you pay 99,999 DT?"),
+            ])
 
     request = MonitorRequest.model_validate({**example, "max_insights": 1})
-    result = asyncio.run(monitor(request, PatternThresholds(), SingleRequestInterpreter()))
-    assert result.insights[0].generation_source == "GEMINI", "Live model did not return an allowed evidence-linked selection"
+    with caplog.at_level("INFO", logger="mizan.gemini"):
+        result = asyncio.run(monitor(request, PatternThresholds(), FabricatedProvider()))
+    assert "99,999" not in result.model_dump_json()
+    assert result.clarifying_question == "Did you purchase more units than in the previous period?"
+    assert "EVIDENCE_VALIDATION_FAILED" in caplog.text
+
+
+@pytest.mark.parametrize(("details", "event"), [
+    ([{"reason": "API_KEY_INVALID"}], "AUTHENTICATION_FAILED"),
+    ([{"fieldViolations": [{"field": "generation_config.response_json_schema"}]}], "INVALID_STRUCTURED_OUTPUT"),
+])
+def test_gemini_structured_bad_request_codes(details, event):
+    from app.llm_client import provider_error_code
+
+    error = errors.ClientError(400, {"error": {"message": "private payload", "details": details}})
+    assert provider_error_code(error) == event
+
+
+@pytest.mark.parametrize(("wording", "accepted"), [
+    ("A restock could explain part of the one-off change.", True),
+    ("A one-off restock explains the change.", False),
+    ("A one-off restock could explain 999 DT of the change.", False),
+])
+def test_gemini_hypothesis_stays_conditional_and_numeric_free(example, wording, accepted):
+    class HypothesisProvider:
+        async def interpret(self, package):
+            item, = package["items"]
+            option, refs = next(iter(item["options"].items()))
+            return Interpretation(choices=[
+                InterpretationChoice(item=item["item"], option=option, evidence_refs=refs, hypothesis=wording),
+            ])
+
+    request = MonitorRequest.model_validate({**example, "max_insights": 1})
+    result = asyncio.run(monitor(request, PatternThresholds(), HypothesisProvider()))
+    hypothesis = result.insights[0].hypotheses[0].text
+    assert (hypothesis == wording) == accepted
+    assert result.insights[0].hypotheses[0].evidence_refs

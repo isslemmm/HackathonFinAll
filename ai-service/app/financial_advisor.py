@@ -1,88 +1,12 @@
-import re
-import unicodedata
-from decimal import Decimal
-from typing import Literal
-
-from pydantic import ValidationError
-
-from .evidence_validator import index_evidence, validate_choices
+from .advisor_intent import choose_intent, known_category, normalize, parse_scenario
+from .evidence_validator import index_evidence, verified_choices
 from .financial_analytics import current_evidence
 from .financial_patterns import PatternThresholds
-from .financial_reasoning import (
-    GUIDANCE, analyze, build_insights, insight_id, localize, observed,
-)
-from .llm_client import Interpreter
+from .financial_reasoning import GUIDANCE, analyze, build_insights, highlighted, insight_id, observed
+from .financial_response import FinancialResponseComposer, localize
+from .llm_client import Interpreter, diagnostic
 from .scenario_simulator import ScenarioUnavailable, simulate_scenario
 from .schemas import AdvisorRequest, AdvisorResponse, Language, ScenarioRequest, Statement
-
-Intent = Literal["scenario", "liquidity", "documentation", "anomaly", "stability", "expense", "revenue", "flow"]
-INTENTS: dict[Intent, str] = {
-    "scenario": r"\b(?:what if|what would happen|scenario|hypothe[sth]\w*|et si|que se passerait|simul\w*)\b",
-    "liquidity": r"\b(?:afford|available cash|cash balance|profit\w*|solven\w*|creditworthy|eligible|eligib\w*|liquidit\w*|solde|benefice|puis-je acheter|puis-je financer)\b",
-    "documentation": r"\b(?:document\w*|records?|receipt\w*|justific\w*|facture\w*|financing|financement)\b",
-    "anomaly": r"\b(?:anomal\w*|unusual|outlier\w*|atypiqu\w*|duplicate\w*|doublon\w*|exceptional\w*|exceptionnel\w*)\b",
-    "stability": r"\b(?:stabl\w*|stabil\w*|volatil\w*|irregular\w*|irreguli\w*|varia(?:ble|bilite)|trend\w*|tendance\w*)\b",
-    "flow": r"\b(?:cash\s*flow|net flow|flux|tresorerie)\b",
-    "expense": r"\b(?:expense\w*|cost\w*|spend\w*|stock\w*|rent|depen[ds]\w*|loyer|achats?)\b",
-    "revenue": r"\b(?:revenu\w*|sales|turnover|recette\w*|ventes?|chiffre d.affaires)\b",
-}
-# Match documented, single-variable scenarios. Explicit structured input supports other categories.
-CATEGORY_WORDS = {
-    "rent": r"\b(?:rent|loyer)\b",
-    "stock_purchases": r"\b(?:stock purchases|inventory purchases|achats? de stock|reapprovisionnement)\b",
-    "equipment": r"\b(?:equipment|equipement|machine)\b",
-}
-AMOUNT = re.compile(r"(?<![\d.,+\-])(\d{1,12}(?:[.,]\d{1,4})?)\s*(%|tnd\b|dt\b|dinars?\b)")
-UP = r"\b(?:increas\w*|ris\w*|rose|grew|grows?|augment\w*|hausse|add\w*|ajout\w*)\b"
-DOWN = r"\b(?:decreas\w*|fell|fall\w*|drop\w*|reduc\w*|declin\w*|baiss\w*|diminu\w*|recul\w*)\b"
-
-
-def normalize(text: str) -> str:
-    return "".join(char for char in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(char))
-
-
-def classify(question: str) -> Intent | None:
-    return next((intent for intent, pattern in INTENTS.items() if re.search(pattern, question)), None)
-
-
-def parse_scenario(question: str, categories: set[str]) -> ScenarioRequest | None:
-    amounts = list(AMOUNT.finditer(question))
-    if len(amounts) != 1:
-        return None
-    match = amounts[0]
-    number, unit = match.groups()
-    # Group separators in natural-language amounts are ambiguous. Request structured input instead.
-    if re.search(r"\d[ \u00a0\u202f]+$", question[:match.start()]) or (
-        unit != "%" and re.fullmatch(r"[1-9]\d{0,2},\d{3}", number)
-    ):
-        return None
-    up, down = bool(re.search(UP, question)), bool(re.search(DOWN, question))
-    categories_mentioned = [category for category, pattern in CATEGORY_WORDS.items() if re.search(pattern, question)]
-    revenue = bool(re.search(INTENTS["revenue"], question))
-    if revenue + len(categories_mentioned) != 1:
-        return None
-    category = categories_mentioned[0] if categories_mentioned else None
-    value = Decimal(number.replace(",", "."))
-    one_time = category == "equipment" and bool(re.search(r"\b(?:one-time|one off|ponctuel\w*|planned|prevu\w*)\b", question))
-    if one_time and unit != "%" and not down:
-        target, category = "one_time_expense", None
-    elif up == down:
-        return None
-    elif revenue:
-        target = "revenue"
-    else:
-        target = "expense_category"
-        if category == "stock_purchases" and "stock" in categories and category not in categories:
-            category = "stock"
-    if down:
-        value = -value
-    if unit != "%" and value * 1000 != (value * 1000).to_integral_value():
-        return None
-    try:
-        return ScenarioRequest(target=target, category=category, change_percent=value if unit == "%" else None,
-                               change_millimes=int(value * 1000) if unit != "%" else None)
-    except ValidationError:
-        return None
 
 
 COVERED: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, str]]] = {
@@ -126,6 +50,13 @@ COVERED: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, str]]] = {
 }
 
 
+TOPIC = {
+    "overview": "flow", "health": "flow", "liquidity_improve": "flow",
+    "supplier": "expense", "expense_decision": "expense",
+    "financing": "documentation", "data_gaps": "documentation",
+}
+
+
 def missing_answer(language: Language, limitations: list[str], kind: str) -> AdvisorResponse:
     messages = {
         "liquidity": (("Les écritures disponibles ne suffisent pas à évaluer cet achat, la liquidité ou la solvabilité.",
@@ -151,6 +82,7 @@ def missing_answer(language: Language, limitations: list[str], kind: str) -> Adv
                     ("Souhaitez-vous examiner les recettes, les dépenses, les justificatifs ou un scénario ?",
                      "Would you like to review revenue, expenses, documentation, or a scenario?")),
     }
+    diagnostic("FALLBACK_USED", stage="advisor_clarification")
     answer, question = messages[kind]
     text = localize(language, answer)
     return AdvisorResponse(answer=text, limitations=limitations,
@@ -158,38 +90,133 @@ def missing_answer(language: Language, limitations: list[str], kind: str) -> Adv
                            follow_up_question=localize(language, question))
 
 
-async def scenario_answer(request, scenario, limitations, interpreter):
+async def scenario_answer(
+    request: AdvisorRequest, scenario: ScenarioRequest, limitations: list[str], interpreter: Interpreter,
+    *, equipment: bool = False,
+) -> AdvisorResponse:
     language = request.language
     try:
         result = simulate_scenario(request.context.current, scenario, language)
     except ScenarioUnavailable as exc:
         return missing_answer(language, limitations, str(exc))
-    net = next(item for item in result.evidence if item.metric == "scenario_net_flow")
-    change = next(item for item in result.evidence if item.metric == "scenario_net_flow_change")
+    composer = FinancialResponseComposer(language, request.context.current.period, result.evidence)
+    net = composer.get("scenario_net_flow")
+    change = composer.get("scenario_net_flow_change")
+    answer = composer.scenario()
+    if equipment:
+        cost = composer.get("scenario_adjustment")
+        amount = composer.display(cost)
+        answer = composer.phrase(
+            f"En supposant un paiement comptant unique de {amount}, voici l’effet sur une période comme celle de référence. ",
+            f"Assuming one upfront payment of {amount}, here is the effect on a period like the reference period. ",
+        ) + answer + " " + composer.phrase(
+            "Pour décider, comparez votre solde disponible et vos encaissements attendus avec le prix de la machine et les échéances déjà engagées.",
+            "To decide, compare available cash and expected receipts with the machine price and payments already committed.",
+        )
+    options = {"obligations": {"e0"}}
+    if not equipment:
+        options["timing"] = {"e1"}
     package = {
         "mode": "scenario", "language": language,
         "items": [{"item": "i0", "pattern": "SIMULATED_NET_FLOW",
-                   "options": {"obligations": ["e0"], "timing": ["e1"]},
+                   "options": {key: sorted(refs) for key, refs in options.items()},
                    "evidence": [
                        {"ref": "e0", "metric": net.metric, "value": str(net.value), "unit": net.unit},
                        {"ref": "e1", "metric": change.metric, "value": str(change.value), "unit": change.unit},
                    ]}],
     }
-    selected = validate_choices(await interpreter.interpret(package), {
-        "i0": {"obligations": {"e0"}, "timing": {"e1"}},
-    }).get("i0")
-    guide = GUIDANCE[selected or "obligations"]
+    selected = (await verified_choices(interpreter, package, {"i0": options})).get("i0")
+    option = selected.option if selected else "obligations"
+    guide = GUIDANCE[option]
     return AdvisorResponse(
-        answer=localize(language, ("Le scénario applique le changement demandé à la période de référence.",
-                                   "The scenario applies the requested adjustment to the reference period.")),
-        observed_facts=[observed(net, language), observed(change, language)],
+        answer=answer, observed_facts=[observed(item, language) for item in highlighted(result.evidence, composer)],
         used_evidence_refs=[item.evidence_id for item in result.evidence], evidence=result.evidence,
-        limitations=limitations, scenario=result,
+        limitations=[*limitations, *result.assumptions], scenario=result,
         missing_information=[Statement(kind="MISSING_INFORMATION", text=localize(language, guide.missing))],
         recommended_actions=[Statement(kind="RECOMMENDED_ACTION", text=localize(language, guide.action),
-                                       evidence_refs=[change.evidence_id if selected == "timing" else net.evidence_id])],
+                                       evidence_refs=[change.evidence_id if option == "timing" else net.evidence_id])],
+        follow_up_question=composer.phrase(
+            "Quel est votre solde disponible après les paiements déjà engagés ?",
+            "What cash will be available after your existing payment commitments?",
+        ) if equipment else None,
         generation_source="GEMINI" if selected else "DETERMINISTIC_FALLBACK",
     )
+
+
+def decision_text(
+    intent: str | None, composer: FinancialResponseComposer, category: str | None,
+) -> tuple[str, str | None, str | None]:
+    """Return the answer and, where relevant, its targeted next step."""
+    say = composer.phrase
+    if intent == "expense_decision":
+        stock = category in {"stock", "stock_purchases"}
+        condition = say(
+            "Si certains articles se vendent lentement et restent en stock, ajustez leurs prochaines commandes selon les ventes. Vérifiez les articles qui partent vite pour éviter les ruptures.",
+            "If some items are slow-moving and still in stock, adjust their next orders to sales. Check fast-moving items to avoid stockouts.",
+        ) if stock else say(
+            "Distinguez les dépenses ponctuelles des charges récurrentes. Si un poste peut être ajusté, estimez l’effet sur les ventes et les engagements avant de le réduire.",
+            "Separate one-off expenses from recurring costs. If a cost can be adjusted, check its effect on sales and commitments before reducing it.",
+        )
+        question = say("Quels articles restent en stock plus longtemps que prévu ?",
+                       "Which items are staying in stock longer than expected?") if stock else say(
+            "Quel poste pouvez-vous ajuster sans perturber les ventes ?", "Which cost could you adjust without disrupting sales?",
+        )
+        return composer.expenses(category) + " " + condition, condition, question
+    if intent == "supplier":
+        detail = composer.expenses(category) if category else composer.expenses()
+        reason = say(
+            "Les montants seuls ne permettent pas de distinguer une hausse des prix unitaires, des quantités ou un changement dans les produits achetés.",
+            "Totals alone cannot distinguish higher unit prices, larger quantities, or a change in what was purchased.",
+        )
+        action = say("Comparez les prix unitaires et les quantités sur des factures pour les mêmes articles.",
+                     "Compare unit prices and quantities on invoices for the same products.")
+        return f"{detail} {reason} {action}", action, say(
+            "Avez-vous les factures des mêmes articles sur les deux périodes ?",
+            "Do you have invoices for the same products from both periods?",
+        )
+    if intent == "liquidity_improve":
+        action = say(
+            "Faites un échéancier des encaissements et paiements à venir, puis repérez les semaines où les paiements précèdent les entrées d’argent. Si les achats de stock pèsent sur une semaine, vérifiez les ventes et le stock restant avant de décaler une commande.",
+            "List expected receipts and payments by week, then identify where bills fall before the cash comes in. If stock orders drive a tight week, check sales and inventory before rescheduling a purchase.",
+        )
+        return f"{composer.cashflow()} {action}", action, say(
+            "Quels paiements et encaissements attendez-vous cette semaine ?",
+            "Which payments and receipts do you expect this week?",
+        )
+    if intent == "financing":
+        docs = composer.documents()
+        action = say(
+            "Rattachez d’abord les factures et reçus disponibles aux achats importants, rapprochez les recettes du registre et préparez la liste des dettes et échéances. Demandez à l’organisme sa liste de pièces.",
+            "Start by attaching invoices and receipts to major purchases, reconciling recorded revenue, and listing debts and due dates. Ask the provider for its document checklist.",
+        )
+        return f"{docs} {action}".strip(), action, say(
+            "Avez-vous les factures correspondant à vos plus gros achats ?", "Do you have invoices for your largest purchases?",
+        )
+    if intent == "data_gaps":
+        parts = [say("Le solde disponible, les encaissements attendus et les échéances sont nécessaires pour parler de liquidités.",
+                     "Available balance, expected receipts, and due dates are needed to assess liquidity.")]
+        if any(row.category in {"stock", "stock_purchases"} for row in composer.growing_costs()):
+            parts.append(say("Les prix unitaires, les quantités achetées et le stock restant aideraient à expliquer la hausse des achats.",
+                             "Unit prices, quantities bought, and remaining stock would help explain higher purchases."))
+        if not composer.get("net_flow_change"):
+            parts.append(say("Une période antérieure comparable aiderait à mesurer les variations.",
+                             "A comparable prior period would help measure changes."))
+        if docs := composer.documents():
+            parts.append(docs)
+        return " ".join(parts), None, say("Quel est votre solde disponible et quels paiements arrivent à échéance ?",
+                                          "What cash is available and which payments are due soon?")
+    if intent in ("overview", "health"):
+        parts = [composer.cashflow(), composer.documents()]
+        if intent == "health":
+            parts.append(say(
+                "Pour évaluer la santé du commerce, il faut aussi connaître la marge, les liquidités disponibles et les dettes à échéance.",
+                "Assessing business health also requires margins, available cash, and debts coming due.",
+            ))
+        return " ".join(part for part in parts if part), None, say(
+            "Connaissez-vous votre solde disponible et vos prochaines échéances ?",
+            "Do you know your available balance and upcoming obligations?",
+        )
+    return "", None, None
 
 
 async def advise(
@@ -198,84 +225,99 @@ async def advise(
     context, language = request.context, request.language
     analysis = analyze(context, language, thresholds)
     question = normalize(request.question)
-    intent = classify(question)
-    if request.scenario is not None or intent == "scenario":
-        scenario = request.scenario or parse_scenario(question, set(context.current.expense_breakdown))
-        if scenario is None:
-            return missing_answer(language, analysis.limitations, "scenario")
-        return await scenario_answer(request, scenario, analysis.limitations, interpreter)
-    if intent == "liquidity":
-        return missing_answer(language, analysis.limitations, "liquidity")
-
+    if request.scenario is not None:
+        return await scenario_answer(request, request.scenario, analysis.limitations, interpreter)
+    intent = await choose_intent(question, language, interpreter)
+    categories = set(context.current.expense_breakdown)
     index = index_evidence(analysis.evidence)
     referenced = next((pattern for pattern in analysis.patterns
                        if insight_id(pattern, index) == request.previous_insight_id), None)
-    if not intent and re.fullmatch(r"(?:why|pourquoi|tell me more|expliquez|and now|et maintenant)[?.! ]*", question.strip()):
-        if referenced is None:
-            previous = next((turn for turn in reversed(request.history) if turn.role == "merchant"), None)
-            if previous:
-                intent = classify(normalize(previous.text))
-                if intent == "liquidity":
-                    return missing_answer(language, analysis.limitations, "liquidity")
-    if intent not in COVERED and referenced is None:
+    if intent == "follow_up":
+        previous = next((turn for turn in reversed(request.history) if turn.role == "merchant"), None)
+        if referenced is None and previous:
+            question = normalize(previous.text)
+            intent = await choose_intent(question, language, interpreter)
+    if intent in ("scenario", "equipment"):
+        scenario = parse_scenario(question, categories, equipment_purchase=intent == "equipment")
+        if scenario is None:
+            return missing_answer(language, analysis.limitations, "scenario" if intent == "scenario" else "liquidity")
+        return await scenario_answer(request, scenario, analysis.limitations, interpreter, equipment=intent == "equipment")
+    if intent == "liquidity":
+        return missing_answer(language, analysis.limitations, "liquidity")
+
+    topic = TOPIC.get(intent, intent)
+    if topic not in COVERED and referenced is None:
         return missing_answer(language, analysis.limitations, "unknown")
-
-    codes, metrics, answer = COVERED.get(intent, ((), (), ("Voici le constat référencé.", "Here is the referenced finding.")))
+    codes, metrics, label = COVERED.get(topic, ((), (), ("Voici le constat référencé.", "Here is the referenced finding.")))
     relevant = [pattern for pattern in analysis.patterns if pattern.pattern_code in codes]
-    if referenced is not None and (not intent or referenced.pattern_code in codes):
+    if referenced is not None and (topic not in COVERED or referenced.pattern_code in codes):
         relevant = [referenced, *(pattern for pattern in relevant if pattern != referenced)]
-    base = current_evidence(analysis.evidence, context.current, *metrics)
-    if intent == "expense":
-        category = next((name for name, pattern in CATEGORY_WORDS.items() if re.search(pattern, question)), None)
-        if category == "stock_purchases" and "stock" in context.current.expense_breakdown and category not in context.current.expense_breakdown:
-            category = "stock"
-        if category and category not in context.current.expense_breakdown:
-            return missing_answer(language, analysis.limitations, "category")
-        if category:
-            base = [item for item in base if item.category in (None, category)]
-            relevant = [pattern for pattern in relevant
-                        if any(index[ref].category == category for ref in pattern.evidence_refs)]
 
+    category = known_category(question, categories) if topic == "expense" else None
+    if intent == "supplier" and not category:
+        category = next((name for name in ("stock_purchases", "stock", "materials") if name in categories), None)
+    if category and category not in categories:
+        return missing_answer(language, analysis.limitations, "category")
+    if category:
+        relevant = [pattern for pattern in relevant if any(index[ref].category == category for ref in pattern.evidence_refs)]
+
+    composer = FinancialResponseComposer(language, context.current.period, analysis.evidence)
+    text, action, follow_up = decision_text(intent, composer, category)
+    if not text:
+        if topic == "flow":
+            text = composer.cashflow()
+        elif topic == "revenue":
+            text = composer.revenue()
+        elif topic == "expense":
+            text = composer.expenses(category)
+        elif topic == "documentation":
+            text = composer.documents()
+        elif topic == "stability":
+            text = composer.revenue()
+            if variability := composer.get("revenue_variability_pct"):
+                value = composer.display(variability)
+                text += composer.phrase(f" La variabilité des recettes atteint {value}.",
+                                        f" Recorded revenue variability is {value}.")
     rendered = await build_insights(analysis, relevant[:1], context, language, interpreter)
     insight = rendered[0] if rendered else None
-    items = list({item.evidence_id: item for item in [*(insight.evidence if insight else []), *base]}.values())
+    if not text:
+        text = insight.diagnosis if insight else localize(language, label)
+    elif intent == "flow" and insight and "CASHFLOW_COMPRESSION" == insight.pattern_code:
+        text += composer.phrase(" La cause commerciale reste à vérifier.", " The business cause remains unverified.")
+    base = current_evidence(analysis.evidence, context.current, *metrics)
+    if category:
+        base = [item for item in base if item.category in (None, category)]
+    items = list({item.evidence_id: item for item in [*composer.used.values(), *(insight.evidence if insight else []), *base]}.values())
     limitations = list(analysis.limitations)
-    follow_up = insight.clarifying_question if insight else None
-    if intent == "stability" and not any(item.metric == "net_flow_stddev" for item in base):
-        limitations.append(localize(language, ("Il manque des périodes comparables pour évaluer la variabilité.",
-                                               "More comparable periods are needed to assess variability.")))
-        follow_up = follow_up or localize(language, ("Pouvez-vous fournir des périodes antérieures comparables ?",
-                                                   "Can you provide earlier comparable periods?"))
-    if intent == "anomaly":
-        screened = next((item.value for item in base if item.metric == "transaction_anomaly_screened_count"), 0)
-        if screened == 0:
-            limitations.append(localize(language, (
-                "Aucune opération courante ne dispose d’un échantillon historique exploitable fourni.",
-                "No current transaction has a usable historical sample in the supplied data.",
-            )))
-        if insight is None and screened:
-            limitations.append(localize(language, (
-                "Les opérations testées ne déclenchent pas les critères d’anomalie.",
-                "The screened transactions did not meet the anomaly criteria.",
-            )))
-    if intent == "documentation" and not any(item.metric == "documented_share_pct" for item in base):
-        limitations.append(localize(language, (
-            "La part des écritures justifiées est indisponible.",
-            "The proportion of entries with supporting documents is unavailable.",
-        )))
-        follow_up = follow_up or localize(language, (
-            "Combien d’écritures disposent d’un justificatif ?",
-            "How many entries have supporting documents?",
+    follow_up = follow_up or (insight.clarifying_question if insight else None)
+    if topic == "stability" and not any(item.metric == "net_flow_stddev" for item in base):
+        limitations.append(composer.phrase("Il manque des périodes comparables pour évaluer la variabilité.",
+                                           "More comparable periods are needed to assess variability."))
+        follow_up = follow_up or composer.phrase("Pouvez-vous fournir des périodes antérieures comparables ?",
+                                                "Can you provide earlier comparable periods?")
+    if topic == "anomaly" and not any(item.metric.startswith("unusual_") for item in base):
+        limitations.append(composer.phrase(
+            "Les données fournies ne montrent pas d’opération atypique selon le test appliqué.",
+            "The supplied data show no individual transaction flagged by the applied screen.",
         ))
-    text = localize(language, answer)
-    if insight:
-        text += f" {insight.diagnosis}"
+    if topic == "documentation" and composer.get("documented_share_pct") is None:
+        limitations.append(composer.phrase("La part des écritures justifiées est indisponible.",
+                                           "The proportion of entries with supporting documents is unavailable."))
+    if not insight:
+        diagnostic("FALLBACK_USED", stage="advisor_no_pattern")
+    missing = insight.missing_information if insight else []
+    if intent in ("health", "liquidity_improve", "data_gaps", "overview"):
+        missing = [Statement(kind="MISSING_INFORMATION", text=localize(language, GUIDANCE["obligations"].missing))]
+    elif intent == "supplier":
+        missing = [Statement(kind="MISSING_INFORMATION", text=localize(language, GUIDANCE["price"].missing))]
+    recommendations = insight.recommended_actions if insight else []
+    refs = [item.evidence_id for item in highlighted(items, composer)]
+    if action:
+        recommendations = [Statement(kind="RECOMMENDED_ACTION", text=action, evidence_refs=refs)]
     return AdvisorResponse(
-        answer=text, observed_facts=[observed(item, language) for item in items],
+        answer=text, observed_facts=[observed(item, language) for item in highlighted(items, composer)],
         used_evidence_refs=[item.evidence_id for item in items], evidence=items, limitations=limitations,
         hypotheses=insight.hypotheses if insight else [],
-        missing_information=insight.missing_information if insight else [],
-        recommended_actions=insight.recommended_actions if insight else [],
-        follow_up_question=follow_up,
+        missing_information=missing, recommended_actions=recommendations, follow_up_question=follow_up,
         generation_source=insight.generation_source if insight else "DETERMINISTIC_FALLBACK",
     )

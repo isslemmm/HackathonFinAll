@@ -8,12 +8,11 @@ from app.main import app
 from app.schemas import AdvisorResponse, MonitorResponse
 
 
-def post(path, body, token="fictional-test-key-not-for-deployment"):
+def post(path, body, client_host="127.0.0.1"):
     async def send():
-        transport = httpx.ASGITransport(app=app)
-        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        transport = httpx.ASGITransport(app=app, client=(client_host, 12345))
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            return await client.post("/internal/" + path, json=body, headers=headers)
+            return await client.post("/internal/" + path, json=body)
 
     return asyncio.run(send())
 
@@ -22,15 +21,15 @@ def ask(example, question, **kwargs):
     return post("advisor/ask", {"context": example["context"], "language": "en", "question": question, **kwargs})
 
 
-def test_internal_access_and_sanitized_validation(example, fake_provider, monkeypatch):
-    assert post("monitor/analyze", example, token=None).status_code == 401
-    assert post("monitor/analyze", example, token="incorrect").status_code == 401
+def test_internal_access_and_sanitized_validation(example, fake_provider):
+    assert post("monitor/analyze", example, client_host="192.0.2.1").status_code == 403
+    assert post("advisor/ask", {"context": example["context"], "question": "Revenue?"},
+                client_host="192.0.2.1").status_code == 403
     bad = post("monitor/analyze", {**example, "sensitive_extra": "some private value"})
     assert bad.status_code == 422
     assert "private" not in bad.text and "sensitive_extra" not in bad.text
-    monkeypatch.setenv("MIZAN_INTERNAL_API_KEY", "")
-    assert post("monitor/analyze", example).status_code == 503
     assert not fake_provider.packages
+    assert post("monitor/analyze", example).status_code == 200
 
 
 @pytest.mark.parametrize("with_provider", [True, False])
@@ -60,7 +59,7 @@ def test_monitor_schema_and_diagnosis(example, fake_provider, with_provider):
 def test_advisor_intents_and_bounded_history(example, fake_provider):
     response = ask(example, "Why did my cash flow deteriorate this month?")
     result = AdvisorResponse.model_validate_json(response.text)
-    assert "expenses reduced" in result.answer
+    assert "expenses by +1,900 DT" in result.answer
     assert any(item.metric == "net_flow_change" and item.value == -1_700_000 for item in result.evidence)
     assert result.hypotheses
     result = ask(example, "Which expenses increased the most?").json()
@@ -103,7 +102,7 @@ def test_scenario_rounding_missing_data_and_ambiguous_question(example, fake_pro
     result = ask(example, "simulate", scenario={"target": "revenue", "change_percent": "-0.0005"}).json()
     assert next(e["value"] for e in result["scenario"]["evidence"] if e["metric"] == "scenario_adjustment") == -41
     assert ask(example, "What if rent increased by 10% and sales fell by 5%?").json()["scenario"] is None
-    assert ask(example, "What if rent increased by 1 000 TND?").json()["scenario"] is None
+    assert ask(example, "What if rent increased by 1 000 TND?").json()["scenario"]["adjustment"]["change_millimes"] == 1_000_000
     result = ask(example, "simulate", scenario={"target": "expense_category", "category": "fuel", "change_millimes": 500}).json()
     assert "missing" in result["answer"]
     example["context"]["current"]["coverage"] = "partial"
@@ -127,3 +126,69 @@ def test_prompt_injection_and_privacy(example, fake_provider):
     for text in (injected, "merchant@example.com", "private_id_signal", "1234", "999999"):
         assert text not in sent and text not in response.text
     assert "GEMINI" in response.text
+
+
+def test_monitor_v2_default_french_and_differentiated_findings(example, fake_provider):
+    example.pop("language")
+    result = post("monitor/analyze", example).json()
+    assert "avril 2026 → mai 2026" in result["summary"]
+    assert all(value in result["summary"] for value in ("1 700 DT", "1 900 DT", "200 DT", "89,47 %"))
+    by_code = {item["pattern_code"]: item for item in result["insights"]}
+    docs = by_code["DOCUMENTATION_GAP"]
+    assert "6 opérations sur 35" in docs["diagnosis"] and "17,14 %" in docs["diagnosis"]
+    assert docs["hypotheses"] == []
+    assert "factures" in docs["recommended_actions"][0]["text"]
+    assert "justifiées" in docs["clarifying_question"]
+    stock = by_code["EXPENSE_CONCENTRATION"]
+    assert stock["title"] == "Achats de marchandises"
+    assert "87,41 %" in stock["diagnosis"] and "5 000 DT" in stock["diagnosis"]
+    assert "stock" in stock["clarifying_question"]
+    refs = set(docs["evidence_refs"])
+    assert any(":documented_count" in ref for ref in refs)
+    assert any(":transaction_count" in ref for ref in refs)
+    assert len(docs["observed_facts"]) <= 5
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("Pourquoi mon flux net a-t-il diminué ?", ("1 700 DT", "1 900 DT", "89,47 %")),
+    ("Est-ce que mon commerce est en bonne santé ?", ("2 380 DT", "17,14 %", "marge")),
+    ("Quelles dépenses ont le plus augmenté ?", ("Achats de marchandises", "+1 700 DT", "89,47 %")),
+    ("Dois-je réduire mes achats de marchandises ?", ("5 000 DT", "stock", "ruptures")),
+    ("Puis-je acheter une machine à 2000 DT ?", ("2 000 DT", "380 DT", "solde disponible")),
+    ("Que se passe-t-il si mes ventes baissent de 15 % ?", ("6 885 DT", "5 720 DT", "1 165 DT")),
+    ("Pourquoi mes fournisseurs me coûtent-ils plus cher ?", ("+1 700 DT", "prix unitaires", "quantités")),
+    ("Comment améliorer ma trésorerie ?", ("2 380 DT", "échéancier", "cette semaine")),
+    ("Comment préparer mon commerce pour obtenir un financement ?", ("17,14 %", "factures", "liste de pièces")),
+    ("Quelles informations te manquent pour mieux me conseiller ?", ("solde disponible", "prix unitaires", "échéances")),
+])
+def test_advisor_v2_reported_french_cases(example, fake_provider, question, expected):
+    response = ask(example, question, language="fr")
+    assert response.status_code == 200
+    result = AdvisorResponse.model_validate_json(response.text)
+    text = result.answer + " " + (result.follow_up_question or "")
+    assert all(value in text for value in expected), text
+    visible = {item.evidence_id for item in result.evidence}
+    assert set(result.used_evidence_refs) == visible
+    assert all(set(fact.evidence_refs) <= visible for fact in result.observed_facts)
+
+
+@pytest.mark.parametrize(("question", "target", "net"), [
+    ("Que se passe-t-il si mes ventes baissent de 15 % ?", "revenue", 1_165_000),
+    ("Si mon loyer augmente de 20 %, quel serait l’impact ?", "expense_category", 2_280_000),
+    ("Simule un achat exceptionnel de 2 000 DT.", "one_time_expense", 380_000),
+    ("What if my expenses increase by 500 dinars?", "expenses", 1_880_000),
+    ("Should I buy a machine for 2,000 TND?", "one_time_expense", 380_000),
+])
+def test_v2_scenario_targets(example, fake_provider, question, target, net):
+    result = AdvisorResponse.model_validate_json(ask(example, question).text)
+    assert result.scenario.adjustment.target == target
+    assert next(item.value for item in result.evidence if item.metric == "scenario_net_flow") == net
+
+
+def test_v2_structured_intent_receives_only_semantic_signals(example, fake_provider):
+    fake_provider.use_provider = True
+    result = ask(example, "Compare expenses and revenue for merchant@example.com").json()
+    assert result["evidence"]
+    package = next(item for item in fake_provider.packages if item["mode"] == "advisor_intent")
+    assert set(package["items"][0]["options"]) == {"expense", "revenue"}
+    assert "merchant@example.com" not in json.dumps(package)

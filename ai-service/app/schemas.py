@@ -142,7 +142,7 @@ class ConversationTurn(Contract):
 
 
 class ScenarioRequest(Contract):
-    target: Literal["revenue", "expense_category", "one_time_expense"]
+    target: Literal["revenue", "expenses", "expense_category", "one_time_expense"]
     category: Category | None = None
     change_millimes: int | None = Field(default=None, ge=-(10**15), le=10**15)
     change_percent: Decimal | None = Field(default=None, ge=-100, le=1000, decimal_places=4, strict=False)

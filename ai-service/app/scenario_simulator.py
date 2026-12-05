@@ -19,7 +19,7 @@ def simulate_scenario(
             raise ScenarioUnavailable("category")
         baseline = current.expense_breakdown[scenario.category]
     else:
-        baseline = revenue if scenario.target == "revenue" else 0
+        baseline = {"revenue": revenue, "expenses": expenses}.get(scenario.target, 0)
     if scenario.change_percent is not None:
         if baseline == 0:
             raise ScenarioUnavailable("baseline")
