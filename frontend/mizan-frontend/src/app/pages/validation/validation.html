@@ -1,6 +1,6 @@
 <div class="container page">
   <div class="page-head">
-    <h1>Vérifie et confirme</h1>
+    <h1>Relis et confirme</h1>
     <p>Voici ce que j'ai compris. Corrige si besoin. <strong>Rien n'est enregistré avant « Confirmer ».</strong></p>
   </div>
 
@@ -15,19 +15,21 @@
   }
   @if (error()) { <div class="alert alert-error" role="alert" style="margin-bottom:1rem"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
 
+  @if (duplicates().length) { <section class="alert alert-warning duplicate-dialog" role="alertdialog" aria-labelledby="duplicate-title" aria-describedby="duplicate-note"><h2 id="duplicate-title">Une ligne semblable existe déjà</h2><ul>@for (d of duplicates(); track d.existing_id) { <li>Saisie par {{ d.recorded_by_name }} le {{ d.transaction_date }} : {{ d.amount }} TND</li> }</ul><p id="duplicate-note">Deux ventes identiques sont possibles. Vous seul savez s'il s'agit d'un doublon.</p><div class="row"><button class="btn btn-primary" type="button" [disabled]="saving()" (click)="save(true)">Enregistrer quand même</button><button class="btn btn-outline" type="button" (click)="keepDraft()">Revenir au brouillon</button></div></section> }
+
   <div class="stack">
     @for (l of lines(); track l.uid; let i = $index) {
       <section class="card line" [class.flag]="l.needsReview" [attr.aria-label]="'Ligne ' + (i + 1)">
         <div class="row between line-head">
           <div class="row">
             <strong>Ligne {{ i + 1 }}</strong>
-            @if (l.needsReview) { <span class="badge badge-review">⚠ À vérifier</span> }
+            @if (l.needsReview) { <span class="badge badge-review">⚠ À relire</span> }
             <span class="badge badge-declared">Déclarée</span>
           </div>
           <button type="button" class="btn btn-text btn-danger-text btn-sm" (click)="remove(l.uid)" [attr.aria-label]="'Supprimer la ligne ' + (i + 1)">Supprimer</button>
         </div>
         @if (l.needsReview) {
-          <p class="small flag-reason">{{ l.reviewReason || 'Montant ou date incertains : vérifie cette ligne avant de confirmer.' }}</p>
+          <p class="small flag-reason">{{ l.reviewReason || 'Montant ou date incertains : relis cette ligne avant de confirmer.' }}</p>
         }
 
         <div class="form-grid">

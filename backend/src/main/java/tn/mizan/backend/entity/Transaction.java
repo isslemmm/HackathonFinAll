@@ -12,6 +12,7 @@ public class Transaction {
     public enum Provenance { DECLAREE, JUSTIFIEE }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Integer id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "business_id", nullable = false) private Business business;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "recorded_by_user_id", foreignKey = @ForeignKey(name = "fk_tx_recorder")) private User recordedBy;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Type type;
     @Column(nullable = false, length = 30) private String category;
     @Column(name = "amount_millimes", nullable = false) private long amountMillimes;
@@ -27,6 +28,8 @@ public class Transaction {
     public Integer getId() { return id; }
     public Business getBusiness() { return business; }
     public void setBusiness(Business business) { this.business = business; }
+    public User getRecordedBy() { return recordedBy; }
+    public void setRecordedBy(User recordedBy) { this.recordedBy = recordedBy; }
     public Type getType() { return type; }
     public void setType(Type type) { this.type = type; }
     public String getCategory() { return category; }

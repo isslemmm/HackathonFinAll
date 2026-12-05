@@ -8,6 +8,7 @@ import java.util.List;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Integer> {
     List<Transaction> findByBusinessIdAndDeletedAtIsNullOrderByTransactionDateDescIdDesc(Integer businessId);
+    List<Transaction> findByBusinessIdAndRecordedByIdAndDeletedAtIsNullOrderByTransactionDateDescIdDesc(Integer businessId, Integer recordedById);
     @Query("select coalesce(sum(t.amountMillimes), 0) from Transaction t where t.business.id = :businessId and t.type = :type and t.deletedAt is null")
     long sumByBusinessAndType(Integer businessId, Transaction.Type type);
     @Query("select t from Transaction t where t.business.id = :businessId and t.deletedAt is null and t.transactionDate between :start and :end order by t.transactionDate desc, t.id desc")

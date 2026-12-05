@@ -21,8 +21,10 @@ public class AuthController {
         @NotBlank @Size(max=60) String governorate, @Size(max=60) String delegation,
         @NotNull @Min(1900) @Max(2100) Integer activityStartYear) {}
     public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
+    public record InvitedRegisterRequest(@NotBlank @Size(max=120) String fullName,
+        @NotBlank @Email @Size(max=255) String email, @NotBlank @Size(min=6,max=72) String password) {}
     public record AuthResponse(Integer userId, Integer businessId, String fullName, String businessName, String email) {
-        static AuthResponse from(User u, Business b) { return new AuthResponse(u.getId(), b.getId(), u.getFullName(), b.getName(), u.getEmail()); }
+        static AuthResponse from(User u, Business b) { return new AuthResponse(u.getId(), b == null ? null : b.getId(), u.getFullName(), b == null ? null : b.getName(), u.getEmail()); }
     }
     private final UserRepository users;
     private final BusinessRepository businesses;
@@ -32,18 +34,27 @@ public class AuthController {
     }
     @PostMapping("/register") @Transactional
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest req) {
-        if (users.existsByEmail(req.email())) return ResponseEntity.status(HttpStatus.CONFLICT).body("Email déjà utilisé");
-        User user = new User(); user.setFullName(req.fullName()); user.setEmail(req.email()); user.setPasswordHash(encoder.encode(req.password()));
+        String email = req.email().trim().toLowerCase(java.util.Locale.ROOT);
+        if (users.existsByEmailIgnoreCase(email)) return ResponseEntity.status(HttpStatus.CONFLICT).body("Email déjà utilisé");
+        User user = new User(); user.setFullName(req.fullName()); user.setEmail(email); user.setPasswordHash(encoder.encode(req.password()));
         users.save(user);
         Business business = new Business(); business.setUser(user); business.setName(req.businessName());
         business.setActivityType(req.activityType()); business.setGovernorate(req.governorate()); business.setDelegation(req.delegation());
         business.setActivityStartYear(req.activityStartYear().shortValue()); businesses.save(business);
         return ResponseEntity.status(HttpStatus.CREATED).body(AuthResponse.from(user, business));
     }
+    @PostMapping("/register-invited") @Transactional
+    public ResponseEntity<?> registerInvited(@Valid @RequestBody InvitedRegisterRequest req) {
+        String email = req.email().trim().toLowerCase(java.util.Locale.ROOT);
+        if (users.existsByEmailIgnoreCase(email)) return ResponseEntity.status(HttpStatus.CONFLICT).body("Email déjà utilisé");
+        User user = new User(); user.setFullName(req.fullName()); user.setEmail(email); user.setPasswordHash(encoder.encode(req.password()));
+        users.save(user);
+        return ResponseEntity.status(HttpStatus.CREATED).body(AuthResponse.from(user, null));
+    }
     @PostMapping("/login") @Transactional(readOnly=true)
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest req) {
-        return users.findByEmail(req.email()).filter(u -> encoder.matches(req.password(), u.getPasswordHash()))
-            .flatMap(u -> businesses.findByUserId(u.getId()).map(b -> AuthResponse.from(u,b)))
+        return users.findByEmailIgnoreCase(req.email().trim()).filter(u -> encoder.matches(req.password(), u.getPasswordHash()))
+            .map(u -> AuthResponse.from(u, businesses.findByUserId(u.getId()).orElse(null)))
             .<ResponseEntity<?>>map(ResponseEntity::ok)
             .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Email ou mot de passe incorrect"));
     }

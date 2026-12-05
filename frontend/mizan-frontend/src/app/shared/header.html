@@ -11,9 +11,10 @@
 
     <nav id="main-nav" [class.open]="open()" aria-label="Navigation principale">
       @if (auth.isLoggedIn()) {
-        <a routerLink="/saisie" routerLinkActive="active" (click)="close()">Saisie</a>
-        <a routerLink="/dashboard" routerLinkActive="active" (click)="close()">Tableau de bord</a>
-        <a routerLink="/transactions" routerLinkActive="active" (click)="close()">Transactions</a>
+        @if (can('enter')) { <a routerLink="/app/saisie" routerLinkActive="active" (click)="close()">Saisie</a><a routerLink="/app/historique" routerLinkActive="active" (click)="close()">Historique</a> }
+        @if (can('view_dashboard')) { <a routerLink="/app/tableau-de-bord" routerLinkActive="active" (click)="close()">Tableau de bord</a> }
+        @if (can('generate_passport')) { <a routerLink="/app/passeport" routerLinkActive="active" (click)="close()">Passeport</a> }
+        @if (can('view_team')) { <a routerLink="/app/equipe" routerLinkActive="active" (click)="close()">Équipe</a> }
         <span class="who">{{ auth.merchant()?.fullName }}</span>
         <button type="button" class="btn btn-outline btn-sm" (click)="logout()">Se déconnecter</button>
       } @else {

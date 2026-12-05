@@ -5,13 +5,14 @@ import { Router } from '@angular/router';
 import { map, tap } from 'rxjs';
 import { API_URL } from './config';
 import { Merchant, RegisterPayload } from './models';
+import { CurrentBusinessService } from './business/current-business.service';
 
 const KEY = 'mizan.merchant';
 interface AuthResponse {
   userId: number;
-  businessId: number;
+  businessId: number | null;
   fullName: string;
-  businessName: string;
+  businessName: string | null;
   email: string;
 }
 
@@ -19,6 +20,7 @@ interface AuthResponse {
 export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
+  private business = inject(CurrentBusinessService);
   private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private _merchant = signal<Merchant | null>(this.load());
@@ -30,9 +32,9 @@ export class AuthService {
     return this.http.post<AuthResponse>(`${API_URL}/api/auth/login`, { email, password })
       .pipe(map(response => ({
         id: response.userId,
-        businessId: response.businessId,
+        businessId: response.businessId ?? undefined,
         fullName: response.fullName,
-        businessName: response.businessName,
+        businessName: response.businessName ?? undefined,
         email: response.email,
       } satisfies Merchant)))
       .pipe(tap(m => this.save(m)));
@@ -42,23 +44,40 @@ export class AuthService {
     return this.http.post<Merchant>(`${API_URL}/api/auth/register`, payload);
   }
 
+  registerInvited(payload: Pick<RegisterPayload, 'fullName' | 'email' | 'password'>) {
+    return this.http.post<Merchant>(`${API_URL}/api/auth/register-invited`, payload);
+  }
+
   logout() {
     this._merchant.set(null);
-    if (this.isBrowser) localStorage.removeItem(KEY);
+    this.business.clear();
+    if (this.isBrowser) this.storage().removeItem(KEY);
     this.router.navigateByUrl('/');
   }
 
   private save(m: Merchant) {
     this._merchant.set(m);
-    if (this.isBrowser) localStorage.setItem(KEY, JSON.stringify(m));
+    if (this.isBrowser) this.storage().setItem(KEY, JSON.stringify(m));
   }
 
   /** SSR : localStorage n'existe pas côté serveur. */
   private load(): Merchant | null {
     if (!this.isBrowser) return null;
     try {
-      const raw = localStorage.getItem(KEY);
-      return raw ? (JSON.parse(raw) as Merchant) : null;
+      const raw = this.storage().getItem(KEY);
+      if (!raw) return null;
+      const stored = JSON.parse(raw) as Partial<Merchant> & { userId?: number };
+      const id = stored.id ?? stored.userId;
+      if (typeof id !== 'number') return null;
+      return {
+        id,
+        businessId: stored.businessId,
+        fullName: stored.fullName ?? '',
+        businessName: stored.businessName,
+        email: stored.email,
+      };
     } catch { return null; }
   }
+
+  private storage(): Storage { return sessionStorage; }
 }

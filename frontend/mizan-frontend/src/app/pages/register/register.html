@@ -1,58 +1,20 @@
-<div class="container auth-wrap">
-  <div class="card auth-card">
-    <img class="auth-logo" src="img/logo-full.png" alt="MIZAN" width="180" />
-    <h1>Crée ton carnet</h1>
-    <p class="muted">Quelques informations pour ton profil de commerçant.</p>
-
-    <form [formGroup]="form" (ngSubmit)="submit()" class="stack" novalidate>
-      @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
-
-      <div class="field">
-        <label for="fullName">Nom complet</label>
-        <input id="fullName" class="input" formControlName="fullName" autocomplete="name" [attr.aria-invalid]="invalid('fullName')" />
-        @if (invalid('fullName')) { <span class="error-text">Entre ton nom.</span> }
-      </div>
-      <div class="field">
-        <label for="businessName">Nom du commerce</label>
-        <input id="businessName" class="input" formControlName="businessName" autocomplete="organization" [attr.aria-invalid]="invalid('businessName')" />
-        @if (invalid('businessName')) { <span class="error-text">Entre le nom de ton commerce.</span> }
-      </div>
-      <div class="field">
-        <label for="activityType">Ton activité</label>
-        <input id="activityType" class="input" formControlName="activityType" placeholder="Ex. : épicerie, couture, boulangerie…" [attr.aria-invalid]="invalid('activityType')" />
-        @if (invalid('activityType')) { <span class="error-text">Dis-nous ce que tu fais.</span> }
-      </div>
-      <div class="field">
-        <label for="governorate">Gouvernorat</label>
-        <input id="governorate" class="input" formControlName="governorate" autocomplete="address-level1" [attr.aria-invalid]="invalid('governorate')" />
-        @if (invalid('governorate')) { <span class="error-text">Indique ton gouvernorat.</span> }
-      </div>
-      <div class="field">
-        <label for="delegation">Délégation (facultatif)</label>
-        <input id="delegation" class="input" formControlName="delegation" autocomplete="address-level2" />
-      </div>
-      <div class="field">
-        <label for="activityStartYear">Année de début d'activité</label>
-        <input id="activityStartYear" class="input" type="number" formControlName="activityStartYear" min="1900" max="2100" [attr.aria-invalid]="invalid('activityStartYear')" />
-        @if (invalid('activityStartYear')) { <span class="error-text">Entre une année valide.</span> }
-      </div>
-      <div class="field">
-        <label for="email">Email</label>
-        <input id="email" class="input" type="email" inputmode="email" formControlName="email" autocomplete="email" [attr.aria-invalid]="invalid('email')" />
-        @if (invalid('email')) { <span class="error-text">Entre une adresse email valide.</span> }
-      </div>
-      <div class="field">
-        <label for="password">Mot de passe</label>
-        <input id="password" class="input" type="password" formControlName="password" autocomplete="new-password" [attr.aria-invalid]="invalid('password')" />
-        <span class="hint">6 caractères minimum.</span>
-        @if (invalid('password')) { <span class="error-text">Mot de passe trop court.</span> }
-      </div>
-
-      <button class="btn btn-primary btn-block" type="submit" [disabled]="loading()">
-        @if (loading()) { <span class="spinner" aria-hidden="true"></span> Création… } @else { Créer mon compte → }
-      </button>
-    </form>
-
-    <p class="alt">Déjà un compte ? <a routerLink="/connexion">Se connecter</a></p>
-  </div>
-</div>
+<div class="container auth-wrap"><div class="card auth-card">
+  <img class="auth-logo" src="img/logo-full.png" alt="MIZAN" width="180" />
+  <h1>{{ invited ? 'Créer un compte' : 'Crée ton carnet' }}</h1>
+  <p class="muted">{{ invited ? 'Crée ton compte pour rejoindre le commerce qui t’a invitée.' : 'Quelques informations pour ton profil de commerçant.' }}</p>
+  <form [formGroup]="form" (ngSubmit)="submit()" class="stack" novalidate>
+    @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
+    <div class="field"><label for="fullName">Nom complet</label><input id="fullName" class="input" formControlName="fullName" autocomplete="name" [attr.aria-invalid]="invalid('fullName')" />@if (invalid('fullName')) { <span class="error-text">Entre ton nom.</span> }</div>
+    @if (!invited) {
+      <div class="field"><label for="businessName">Nom du commerce</label><input id="businessName" class="input" formControlName="businessName" autocomplete="organization" [attr.aria-invalid]="invalid('businessName')" />@if (invalid('businessName')) { <span class="error-text">Entre le nom de ton commerce.</span> }</div>
+      <div class="field"><label for="activityType">Ton activité</label><input id="activityType" class="input" formControlName="activityType" placeholder="Ex. : épicerie, couture, boulangerie…" [attr.aria-invalid]="invalid('activityType')" />@if (invalid('activityType')) { <span class="error-text">Dis-nous ce que tu fais.</span> }</div>
+      <div class="field"><label for="governorate">Gouvernorat</label><input id="governorate" class="input" formControlName="governorate" autocomplete="address-level1" [attr.aria-invalid]="invalid('governorate')" />@if (invalid('governorate')) { <span class="error-text">Indique ton gouvernorat.</span> }</div>
+      <div class="field"><label for="delegation">Délégation (facultatif)</label><input id="delegation" class="input" formControlName="delegation" autocomplete="address-level2" /></div>
+      <div class="field"><label for="activityStartYear">Année de début d'activité</label><input id="activityStartYear" class="input" type="number" formControlName="activityStartYear" min="1900" max="2100" [attr.aria-invalid]="invalid('activityStartYear')" />@if (invalid('activityStartYear')) { <span class="error-text">Entre une année valide.</span> }</div>
+    }
+    <div class="field"><label for="email">Email</label><input id="email" class="input" type="email" inputmode="email" formControlName="email" autocomplete="email" [attr.aria-invalid]="invalid('email')" />@if (invalid('email')) { <span class="error-text">Entre une adresse email valide.</span> }</div>
+    <div class="field"><label for="password">Mot de passe</label><input id="password" class="input" type="password" formControlName="password" autocomplete="new-password" [attr.aria-invalid]="invalid('password')" /><span class="hint">6 caractères minimum.</span>@if (invalid('password')) { <span class="error-text">Mot de passe trop court.</span> }</div>
+    <button class="btn btn-primary btn-block" type="submit" [disabled]="loading()">@if (loading()) { <span class="spinner" aria-hidden="true"></span> Création… } @else { Créer mon compte → }</button>
+  </form>
+  <p class="alt">Déjà un compte ? <a routerLink="/connexion" [queryParams]="returnParams">Se connecter</a></p>
+</div></div>

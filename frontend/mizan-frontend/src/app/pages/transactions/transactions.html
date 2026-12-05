@@ -1,42 +1,13 @@
 <div class="container page">
-  <div class="page-head row between">
-    <div><h1>Mes transactions</h1><p>Tout ce que tu as enregistré, du plus récent au plus ancien.</p></div>
-    <a routerLink="/saisie" class="btn btn-primary">+ Nouvelle saisie</a>
-  </div>
-
-  @if (saved()) { <div class="alert alert-success" role="status" style="margin-bottom:1rem"><span aria-hidden="true">✓</span><span><strong>C'est enregistré.</strong> Tes lignes sont dans ton carnet.</span></div> }
-  @if (error()) { <div class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span><span>{{ error() }}</span></div> }
-
-  @if (loading()) {
-    <p class="muted"><span class="spinner" aria-hidden="true"></span> Chargement…</p>
-  } @else if (!items().length && !error()) {
-    <div class="card empty">
-      <h3>Ton carnet est vide</h3>
-      <p>Note ta première journée : écris ce que tu as vendu et acheté.</p>
-      <a routerLink="/saisie" class="btn btn-primary">Commencer ma saisie →</a>
-    </div>
-  } @else if (items().length) {
-    <div class="table-wrap">
-      <table>
-        <caption class="sr-only">Liste de tes transactions</caption>
-        <thead><tr><th>Date</th><th>Description</th><th>Catégorie</th><th>Type</th><th class="num">Montant</th><th>Provenance</th></tr></thead>
-        <tbody>
-          @for (t of items(); track t.id ?? $index) {
-            <tr>
-              <td>{{ t.date | date: 'dd/MM/yyyy' }}</td>
-              <td>{{ t.description || '—' }}</td>
-              <td>{{ t.category }}</td>
-              <td>
-                @if (t.type === 'REVENU') { <span class="badge badge-in">↑ Revenu</span> } @else { <span class="badge badge-out">↓ Dépense</span> }
-              </td>
-              <td class="num"><strong>{{ t.type === 'REVENU' ? '+' : '−' }}{{ t.amountMillimes | tnd }}</strong></td>
-              <td>
-                @if (t.provenance === 'JUSTIFIEE') { <span class="badge badge-justified">✓ Justifiée</span> } @else { <span class="badge badge-declared">Déclarée</span> }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
+  <div class="page-head row between"><div><h1>Historique</h1><p>Les saisies de ton commerce, du plus récent au plus ancien.</p></div><a routerLink="/app/saisie" class="btn btn-primary">+ Nouvelle saisie</a></div>
+  @if (saved()) { <div class="alert alert-success" role="status">C’est enregistré. Tes lignes sont dans le carnet.</div> }
+  @if (error()) { <div class="alert alert-error" role="alert">{{ error() }} <button class="btn btn-outline" type="button" (click)="load()">Réessayer</button></div> }
+  @if (business.role() === 'CONTRIBUTOR') { <div class="alert alert-info">Vous voyez uniquement vos propres saisies.</div> }
+  @if (business.isShared() && business.can('view_all_transactions')) { <div class="field" style="max-width:22rem;margin-bottom:1rem"><label for="recorded-filter">Saisi par</label><select id="recorded-filter" class="select" [ngModel]="recordedBy()" (ngModelChange)="setFilter($event)"><option value="">Tous</option><option value="me">Moi</option>@for (m of members(); track m.id) { @if (!m.is_me) { <option [value]="m.user_id">{{ m.full_name }}</option> } }</select></div> }
+  @if (loading()) { <p class="muted">Chargement…</p> }
+  @else if (!items().length && !error()) { <div class="card empty"><h3>Le carnet est vide</h3><p>Note ta première journée.</p><a routerLink="/app/saisie" class="btn btn-primary">Commencer ma saisie</a></div> }
+  @else if (items().length) { <div class="table-wrap"><table><caption class="sr-only">Historique des transactions</caption>
+    <thead><tr><th>Date</th><th>Description</th><th>Catégorie</th><th>Type</th><th class="num">Montant</th><th>Provenance</th>@if (business.isShared()) { <th>Saisi par</th> }</tr></thead>
+    <tbody>@for (t of items(); track t.id ?? $index) { <tr><td>{{ t.date | date:'dd/MM/yyyy' }}</td><td>{{ t.description || '—' }}</td><td>{{ t.category }}</td><td>{{ t.type === 'REVENU' ? 'Revenu' : 'Dépense' }}</td><td class="num">{{ t.type === 'REVENU' ? '+' : '−' }}{{ t.amountMillimes | tnd }}</td><td>{{ t.provenance === 'JUSTIFIEE' ? 'Justifiée' : 'Déclarée' }}</td>@if (business.isShared()) { <td>@if (t.recorded_by_name) { Saisi par {{ t.recorded_by_name }} }</td> }</tr> }</tbody>
+  </table></div> }
 </div>

@@ -4,6 +4,8 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService, emptyLine, errorMessage } from '../../core/api.service';
 import { DraftService } from '../../core/draft.service';
 import { DraftLine } from '../../core/models';
+import { HttpErrorResponse } from '@angular/common/http';
+import { DuplicateWarning } from '../../core/api/models';
 
 @Component({ selector: 'app-validation', imports: [FormsModule, RouterLink], templateUrl: './validation.html', styleUrl: './validation.css' })
 export class Validation {
@@ -14,6 +16,7 @@ export class Validation {
   lines = this.draft.lines;
   saving = signal(false);
   error = signal('');
+  duplicates = signal<DuplicateWarning[]>([]);
   submitted = signal(false);
   categories = ['Ventes', 'Achat stock', 'Loyer', 'Transport', 'Salaires', 'Eau / électricité', 'Autre'];
 
@@ -34,9 +37,21 @@ export class Validation {
     this.submitted.set(true);
     if (!this.lines().length || this.hasErrors()) return;
     this.saving.set(true); this.error.set('');
-    this.api.confirm(this.lines()).subscribe({
+    this.save(false);
+  }
+
+  save(allowDuplicates: boolean) {
+    this.saving.set(true); this.error.set('');
+    this.api.confirm(this.lines(), allowDuplicates).subscribe({
       next: () => { this.draft.clear(); this.router.navigateByUrl('/transactions?saved=1'); },
-      error: e => { this.error.set(errorMessage(e, "L'enregistrement a échoué. Rien n'a été perdu : réessaie.")); this.saving.set(false); },
+      error: e => {
+        const err = e as HttpErrorResponse;
+        if (err.status === 409 && err.error?.['code'] === 'POSSIBLE_DUPLICATE') this.duplicates.set(err.error?.['duplicates'] ?? []);
+        else this.error.set(errorMessage(e, "L'enregistrement a échoué. Rien n'a été perdu : réessaie."));
+        this.saving.set(false);
+      },
     });
   }
+
+  keepDraft() { this.duplicates.set([]); }
 }
