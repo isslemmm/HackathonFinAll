@@ -1,14 +1,6 @@
 <a class="skip" href="#contenu">Aller au contenu</a>
-<app-header />
-<main id="contenu">
-  <router-outlet />
-</main>
-<footer class="site-footer">
-  <div class="container">
-    <div class="divider"><i></i></div>
-    <p class="small muted">
-      MIZAN ne donne ni crédit ni score. Données déclarées par le commerçant, non vérifiées officiellement.
-      Hackathon FinAll 2026 – données fictives uniquement.
-    </p>
-  </div>
-</footer>
+@if (showHeader()) {
+  <app-header />
+}
+<main id="contenu"><router-outlet /></main>
+<footer class="site-footer"><div class="container"><div class="divider"><i></i></div><p class="small muted">MIZAN est un carnet partagé qui présente les données déclarées par le commerçant. Hackathon FinAll 2026 – données fictives uniquement.</p></div></footer>

@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { errorMessage } from '../../core/api.service';
 
@@ -9,6 +9,8 @@ export class Login {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  returnParams = { retour: this.route.snapshot.queryParamMap.get('retour') };
 
   form = this.fb.nonNullable.group({ email: ['', [Validators.required, Validators.email]], password: ['', Validators.required] });
   loading = signal(false);
@@ -19,8 +21,8 @@ export class Login {
     this.loading.set(true); this.error.set('');
     const { email, password } = this.form.getRawValue();
     this.auth.login(email, password).subscribe({
-      next: () => this.router.navigateByUrl('/dashboard'),
-      error: e => { this.error.set(errorMessage(e, 'Connexion impossible. Vérifie tes identifiants.')); this.loading.set(false); },
+      next: () => this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('retour') || '/app/saisie'),
+      error: e => { this.error.set(errorMessage(e, 'Connexion impossible. Adresse e-mail ou mot de passe incorrect.')); this.loading.set(false); },
     });
   }
 }

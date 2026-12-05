@@ -1,20 +1,28 @@
 
-import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  PLATFORM_ID,
+  computed,
+  inject,
+  signal
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { map, tap } from 'rxjs';
+
 import { API_URL } from './config';
 import { Merchant, RegisterPayload } from './models';
+import { CurrentBusinessService } from './business/current-business.service';
 
 const KEY = 'mizan.merchant';
 const TOKEN_KEY = 'mizan.token';
 
 interface AuthResponse {
   userId: number;
-  businessId: number;
+  businessId: number | null;
   fullName: string;
-  businessName: string;
+  businessName: string | null;
   email: string;
   token: string;
 }
@@ -23,9 +31,11 @@ interface AuthResponse {
 export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
+  private business = inject(CurrentBusinessService);
   private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private _merchant = signal<Merchant | null>(this.load());
+
   readonly merchant = this._merchant.asReadonly();
   readonly isLoggedIn = computed(() => this._merchant() !== null);
   readonly merchantId = computed(() => this._merchant()?.id ?? null);
@@ -47,10 +57,10 @@ export class AuthService {
       }),
       map(response => ({
         id: response.userId,
-        businessId: response.businessId,
+        businessId: response.businessId ?? undefined,
         fullName: response.fullName,
-        businessName: response.businessName,
-        email: response.email,
+        businessName: response.businessName ?? undefined,
+        email: response.email
       } satisfies Merchant)),
       tap(merchant => this.save(merchant))
     );
@@ -63,8 +73,18 @@ export class AuthService {
     );
   }
 
+  registerInvited(
+    payload: Pick<RegisterPayload, 'fullName' | 'email' | 'password'>
+  ) {
+    return this.http.post<Merchant>(
+      `${API_URL}/api/auth/register-invited`,
+      payload
+    );
+  }
+
   logout() {
     this._merchant.set(null);
+    this.business.clear();
 
     if (this.isBrowser) {
       localStorage.removeItem(KEY);
@@ -87,7 +107,23 @@ export class AuthService {
 
     try {
       const raw = localStorage.getItem(KEY);
-      return raw ? JSON.parse(raw) as Merchant : null;
+      if (!raw) return null;
+
+      const stored = JSON.parse(raw) as Partial<Merchant> & {
+        userId?: number;
+      };
+
+      const id = stored.id ?? stored.userId;
+
+      if (typeof id !== 'number') return null;
+
+      return {
+        id,
+        businessId: stored.businessId,
+        fullName: stored.fullName ?? '',
+        businessName: stored.businessName,
+        email: stored.email
+      };
     } catch {
       return null;
     }

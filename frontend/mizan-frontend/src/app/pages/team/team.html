@@ -1,0 +1,36 @@
+<div class="container page team-page">
+  <div class="page-head"><h1>Équipe</h1><p>Partage le carnet de caisse avec les personnes de ton commerce.</p></div>
+  @if (error()) { <div class="alert alert-error" role="alert"><span>{{ error() }}</span><button class="btn btn-outline btn-sm" type="button" (click)="load()">Réessayer</button></div> }
+  @if (loading()) { <p>Chargement de l’équipe…</p> } @else {
+    <section class="card stack">
+      <h2>Membres ({{ members().length }})</h2>
+      @for (m of members(); track m.id) {
+        <article class="member-row">
+          <div><strong>{{ m.full_name }} @if (m.is_me) { <span>(vous)</span> }</strong><div class="muted small">Depuis le {{ m.joined_at | date:'dd/MM/yyyy' }}</div></div>
+          <div class="member-actions">
+            @if (owner() && m.role !== 'OWNER') {
+              <label [for]="'role-' + m.id">Rôle de {{ m.full_name }}</label>
+              <select class="select" [id]="'role-' + m.id" [ngModel]="m.role" (ngModelChange)="setRole(m.id, $event)"><option value="PARTNER">Associé</option><option value="CONTRIBUTOR">Contributeur</option></select>
+              <button type="button" class="btn btn-outline" (click)="remove(m.id)">{{ removing() === m.id ? 'Confirmer le retrait' : 'Retirer' }}</button>
+              @if (removing() === m.id) { <span class="small" role="alert">Son historique de saisies reste dans le carnet.</span><button class="btn btn-text" type="button" (click)="removing.set(null)">Annuler</button> }
+            } @else { <span>{{ labels.roles[m.role] }}</span> }
+          </div>
+        </article>
+      }
+    </section>
+    @if (owner()) {
+      <section class="card stack"><h2>Inviter une personne</h2>
+        <form class="invite-form" (ngSubmit)="invite()">
+          <div class="field"><label for="invite-email">Adresse e-mail</label><input class="input" id="invite-email" name="email" type="email" required [ngModel]="email()" (ngModelChange)="email.set($event)" /></div>
+          <div class="field"><label for="invite-role">Rôle</label><select class="select" id="invite-role" name="role" [ngModel]="role()" (ngModelChange)="role.set($event)"><option value="PARTNER">Associé</option><option value="CONTRIBUTOR">Contributeur</option></select></div>
+          <button class="btn btn-primary" type="submit">Créer le lien d’invitation</button>
+        </form>
+        @if (link()) { <div class="alert alert-success" role="status"><div><strong>Lien d’invitation</strong><p class="invite-link">{{ link() }}</p><button class="btn btn-outline" type="button" (click)="copy()">{{ copied() ? 'Lien copié' : 'Copier le lien' }}</button><p class="small">Aucun e-mail n’est envoyé dans cette démonstration.</p></div></div> }
+      </section>
+      <section class="card stack"><h2>Invitations en attente</h2>
+        @if (!invitations().length) { <p class="muted">Aucune invitation en attente.</p> }
+        @for (i of invitations(); track i.id) { <div class="member-row"><span>{{ i.email }} · {{ labels.roles[i.role] }} · expire le {{ i.expires_at | date:'dd/MM/yyyy' }}</span><button class="btn btn-outline" type="button" (click)="cancelInvitation(i.id)">Annuler</button></div> }
+      </section>
+    }
+  }
+</div>

@@ -10,6 +10,13 @@ import { formatTnd } from '../../core/money';
 interface Bar { label: string; revenus: number; depenses: number; }
 interface Cat { category: string; total: number; pct: number; }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  SALES: 'Ventes', SERVICES: 'Services', OTHER_INCOME: 'Autres revenus',
+  STOCK_PURCHASE: 'Achat de stock', RENT: 'Loyer', UTILITIES: 'Eau et électricité',
+  TRANSPORT: 'Transport', SALARIES: 'Salaires', EQUIPMENT: 'Équipement',
+  TAXES_FEES: 'Taxes et frais', OTHER_EXPENSE: 'Autres dépenses',
+};
+
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 @Component({ selector: 'app-dashboard', imports: [TndPipe, RouterLink], templateUrl: './dashboard.html', styleUrl: './dashboard.css' })
@@ -71,7 +78,11 @@ export class DashboardPage {
     }
     rows.sort((a, b) => b.total - a.total);
     const max = Math.max(1, ...rows.map(r => r.total));
-    return rows.map(r => ({ ...r, pct: Math.round((r.total / max) * 100) }));
+    return rows.map(r => ({
+      ...r,
+      category: CATEGORY_LABELS[r.category] ?? r.category,
+      pct: Math.round((r.total / max) * 100),
+    }));
   });
 
   barPct(v: number) { return Math.round((v / this.maxBar()) * 100); }

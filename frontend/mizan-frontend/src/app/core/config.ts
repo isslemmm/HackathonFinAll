@@ -1,2 +1,2 @@
-/** URL du backend Spring Boot (port 8081, CORS autorisé pour http://localhost:4200). */
-export const API_URL = 'http://localhost:8081';
+/** API same-origin ; Angular dev-server transmet /api au backend sur 8081. */
+export const API_URL = '';

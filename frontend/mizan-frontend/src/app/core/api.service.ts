@@ -25,6 +25,14 @@ export const newUid = () => ++uid;
 
 export const todayIso = () => new Date().toISOString().slice(0, 10);
 
+type ApiTransaction = Omit<Transaction, 'type' | 'date'> & {
+  type: string;
+  date?: string;
+  transactionDate?: string;
+  recorded_by_name?: string;
+  recordedByName?: string;
+};
+
 export function emptyLine(type: TxType = 'REVENU'): DraftLine {
   return {
     uid: newUid(),
@@ -92,21 +100,29 @@ function toFrontendCategory(category: string): string {
 export class ApiService {
   private http = inject(HttpClient);
 
-  // Récupérer les transactions et adapter les données backend
-  getTransactions(): Observable<Transaction[]> {
-    return this.http.get<any[]>(`${API_URL}/api/transactions`).pipe(
-      map(rows =>
-        rows.map(r => ({
-          id: r.id,
-          type: toFrontendType(r.type),
-          amountMillimes: r.amountMillimes,
-          category: toFrontendCategory(r.category),
-          description: r.description ?? '',
-          date: r.transactionDate ?? r.date ?? todayIso(),
-          provenance: r.provenance ?? 'DECLAREE'
-        }))
-      )
-    );
+  // Récupérer les transactions, éventuellement filtrées par utilisateur
+  getTransactions(recordedBy?: string): Observable<Transaction[]> {
+    const params: Record<string, string> = recordedBy
+      ? { recorded_by: recordedBy }
+      : {};
+
+    return this.http
+      .get<ApiTransaction[]>(`${API_URL}/api/transactions`, { params })
+      .pipe(
+        map(rows =>
+          rows.map(row => ({
+            id: row.id,
+            type: toFrontendType(row.type),
+            amountMillimes: row.amountMillimes,
+            category: toFrontendCategory(row.category),
+            description: row.description ?? '',
+            date: row.transactionDate ?? row.date ?? todayIso(),
+            provenance: row.provenance ?? 'DECLAREE',
+            recorded_by_name:
+              row.recorded_by_name ?? row.recordedByName
+          }))
+        )
+      );
   }
 
   // Récupérer les données du dashboard
@@ -142,23 +158,30 @@ export class ApiService {
   }
 
   // Confirmer les transactions
-  confirm(lines: DraftLine[]): Observable<unknown> {
-    const txs = lines.map(l => ({
-      type: l.type === 'REVENU' ? 'REVENUE' : 'EXPENSE',
-      amountMillimes: tndToMillimes(l.amountTnd ?? 0),
-      category: toBackendCategory(l.category.trim(), l.type),
-      description: l.description.trim(),
-      transactionDate: l.date
+  confirm(
+    lines: DraftLine[],
+    allowDuplicates = false
+  ): Observable<unknown> {
+    const txs = lines.map(line => ({
+      type: line.type === 'REVENU' ? 'REVENUE' : 'EXPENSE',
+      amountMillimes: tndToMillimes(line.amountTnd ?? 0),
+      category: toBackendCategory(line.category.trim(), line.type),
+      description: line.description.trim(),
+      transactionDate: line.date
     }));
 
+    // Essayer d'abord l'endpoint de confirmation groupée
     return this.http
       .post(`${API_URL}/api/transactions/confirm`, { lines: txs })
       .pipe(
         catchError((e: HttpErrorResponse) =>
           e.status === 404 || e.status === 405
             ? forkJoin(
-                txs.map(t =>
-                  this.http.post(`${API_URL}/api/transactions`, t)
+                txs.map(transaction =>
+                  this.http.post(`${API_URL}/api/transactions`, {
+                    ...transaction,
+                    allow_duplicates: allowDuplicates
+                  })
                 )
               )
             : throwError(() => e)
@@ -215,6 +238,10 @@ export function errorMessage(
 
   if (err?.status === 401) {
     return 'Email ou mot de passe incorrect.';
+  }
+
+  if (err?.status === 403) {
+    return 'Tu n’as pas l’autorisation d’effectuer cette action.';
   }
 
   return fallback;

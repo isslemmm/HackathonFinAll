@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 import tn.mizan.backend.entity.Business;
 import tn.mizan.backend.entity.User;
@@ -37,6 +38,12 @@ public class AuthController {
         @NotBlank String password
     ) {}
 
+    public record InvitedRegisterRequest(
+        @NotBlank @Size(max = 120) String fullName,
+        @NotBlank @Email @Size(max = 255) String email,
+        @NotBlank @Size(min = 6, max = 72) String password
+    ) {}
+
     public record AuthResponse(
         String token,
         Integer userId,
@@ -45,14 +52,14 @@ public class AuthController {
         String businessName,
         String email
     ) {
-        static AuthResponse from(User u, Business b, String token) {
+        static AuthResponse from(User user, Business business, String token) {
             return new AuthResponse(
                 token,
-                u.getId(),
-                b.getId(),
-                u.getFullName(),
-                b.getName(),
-                u.getEmail()
+                user.getId(),
+                business != null ? business.getId() : null,
+                user.getFullName(),
+                business != null ? business.getName() : null,
+                user.getEmail()
             );
         }
     }
@@ -79,35 +86,32 @@ public class AuthController {
     public ResponseEntity<?> register(
         @Valid @RequestBody RegisterRequest req
     ) {
-        if (users.existsByEmail(req.email())) {
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
+
+        if (users.existsByEmailIgnoreCase(email)) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body("Email déjà utilisé");
         }
 
-        // Création de l'utilisateur
         User user = new User();
         user.setFullName(req.fullName());
-        user.setEmail(req.email());
+        user.setEmail(email);
         user.setPasswordHash(encoder.encode(req.password()));
         user.setCreatedAt(LocalDateTime.now());
 
         users.save(user);
 
-        // Création de l'entreprise
         Business business = new Business();
         business.setUser(user);
         business.setName(req.businessName());
         business.setActivityType(req.activityType());
         business.setGovernorate(req.governorate());
         business.setDelegation(req.delegation());
-        business.setActivityStartYear(
-            req.activityStartYear().shortValue()
-        );
+        business.setActivityStartYear(req.activityStartYear().shortValue());
         business.setCreatedAt(LocalDateTime.now());
 
         businesses.save(business);
 
-        // Génération du JWT
         String token = jwtService.generateToken(
             user.getId(),
             user.getEmail()
@@ -117,26 +121,58 @@ public class AuthController {
             .body(AuthResponse.from(user, business, token));
     }
 
+    @PostMapping("/register-invited")
+    @Transactional
+    public ResponseEntity<?> registerInvited(
+        @Valid @RequestBody InvitedRegisterRequest req
+    ) {
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
+
+        if (users.existsByEmailIgnoreCase(email)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body("Email déjà utilisé");
+        }
+
+        User user = new User();
+        user.setFullName(req.fullName());
+        user.setEmail(email);
+        user.setPasswordHash(encoder.encode(req.password()));
+        user.setCreatedAt(LocalDateTime.now());
+
+        users.save(user);
+
+        String token = jwtService.generateToken(
+            user.getId(),
+            user.getEmail()
+        );
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(AuthResponse.from(user, null, token));
+    }
+
     @PostMapping("/login")
     @Transactional(readOnly = true)
     public ResponseEntity<?> login(
         @Valid @RequestBody LoginRequest req
     ) {
-        return users.findByEmail(req.email())
-            .filter(u -> encoder.matches(
-                req.password(),
-                u.getPasswordHash()
-            ))
-            .flatMap(u -> businesses.findByUserId(u.getId())
-                .map(b -> {
-                    String token = jwtService.generateToken(
-                        u.getId(),
-                        u.getEmail()
-                    );
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
 
-                    return AuthResponse.from(u, b, token);
-                })
-            )
+        return users.findByEmailIgnoreCase(email)
+            .filter(user -> encoder.matches(
+                req.password(),
+                user.getPasswordHash()
+            ))
+            .map(user -> {
+                Business business = businesses.findByUserId(user.getId())
+                    .orElse(null);
+
+                String token = jwtService.generateToken(
+                    user.getId(),
+                    user.getEmail()
+                );
+
+                return AuthResponse.from(user, business, token);
+            })
             .<ResponseEntity<?>>map(ResponseEntity::ok)
             .orElseGet(() ->
                 ResponseEntity.status(HttpStatus.UNAUTHORIZED)
