@@ -4,12 +4,15 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import tn.mizan.backend.entity.Business;
 import tn.mizan.backend.entity.Transaction;
 import tn.mizan.backend.repository.BusinessRepository;
 import tn.mizan.backend.repository.TransactionRepository;
+import tn.mizan.backend.security.MerchantIdentity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,8 +32,8 @@ public class TransactionController {
     public TransactionController(TransactionRepository transactions, BusinessRepository businesses) { this.transactions=transactions; this.businesses=businesses; }
 
     @PostMapping @Transactional
-    public ResponseEntity<?> create(@RequestHeader("X-Merchant-Id") Integer userId, @Valid @RequestBody TransactionRequest req) {
-        Business business=businesses.findByUserId(userId).orElse(null);
+    public ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TransactionRequest req) {
+        Business business=businesses.findByUserId(MerchantIdentity.userId(jwt)).orElse(null);
         if (business==null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Commerçant inconnu");
         Transaction.Type type;
         try { type=switch(req.type().toUpperCase(java.util.Locale.ROOT)) { case "REVENUE", "REVENU" -> Transaction.Type.REVENUE; case "EXPENSE", "DEPENSE" -> Transaction.Type.EXPENSE; default -> throw new IllegalArgumentException(); }; }
@@ -53,8 +56,8 @@ public class TransactionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(TransactionResponse.from(t));
     }
     @GetMapping @Transactional(readOnly=true)
-    public ResponseEntity<?> list(@RequestHeader("X-Merchant-Id") Integer userId) {
-        Business business=businesses.findByUserId(userId).orElse(null);
+    public ResponseEntity<?> list(@AuthenticationPrincipal Jwt jwt) {
+        Business business=businesses.findByUserId(MerchantIdentity.userId(jwt)).orElse(null);
         if(business==null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Commerçant inconnu");
         return ResponseEntity.ok(transactions.findByBusinessIdAndDeletedAtIsNullOrderByTransactionDateDescIdDesc(business.getId()).stream().map(TransactionResponse::from).toList());
     }

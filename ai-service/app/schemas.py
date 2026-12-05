@@ -66,6 +66,8 @@ class FinancialPeriod(Contract):
     revenue_millimes: Money
     expenses_millimes: Money
     coverage: Literal["complete", "partial", "unknown"] = "unknown"
+    # A complete ledger query does not establish that the merchant recorded all activity.
+    ledger_coverage: Literal["complete"] | None = None
     expense_breakdown: Annotated[dict[Category, Money], Field(max_length=40)] = Field(default_factory=dict)
     transaction_count: int | None = Field(default=None, ge=0)
     justified_count: int | None = Field(default=None, ge=0)

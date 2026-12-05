@@ -53,7 +53,10 @@ def _full_calendar_period(period: Period) -> bool:
 
 
 def recorded_period(entry: FinancialPeriod) -> bool:
-    return entry.coverage == "complete" and entry.transaction_count != 0 and bool(
+    has_coverage = entry.coverage == "complete" or (
+        entry.coverage == "unknown" and entry.ledger_coverage == "complete"
+    )
+    return has_coverage and entry.transaction_count != 0 and bool(
         entry.transaction_count or entry.revenue_millimes or entry.expenses_millimes
     )
 

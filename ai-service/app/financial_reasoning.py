@@ -145,6 +145,11 @@ def analyze(context: FinancialContext, language: Language, thresholds: PatternTh
                           thresholds.mad_cutoff, thresholds.relative_cutoff),
     ]
     limitations = [localize(language, BASE_LIMIT)]
+    if context.current.coverage == "unknown" and context.current.ledger_coverage == "complete":
+        limitations.append(localize(language, (
+            "L’analyse couvre les écritures disponibles. Leur exhaustivité par rapport à l’activité réelle reste inconnue.",
+            "The analysis covers the available ledger. How fully it represents actual activity is unknown.",
+        )))
     if not recorded_period(context.current):
         limitations.append(localize(language, (
             "La couverture ou l’activité enregistrée de la période est insuffisante pour les comparaisons.",

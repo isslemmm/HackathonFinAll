@@ -3,7 +3,7 @@
 FastAPI provides on-demand financial diagnostics for MIZAN. The Monitor prioritizes dashboard findings. The Advisor selects relevant evidence for a merchant’s question and can run a hypothetical scenario. Both use the same read-only analytics prototype and response composer. The composer uses localized labels, comparison periods, and figures rendered from deterministic evidence.
 
 ```text
-Angular → Spring Boot → loopback FastAPI Monitor / Advisor
+Client → Spring Boot JWT API → loopback FastAPI Monitor / Advisor
              ↕                       ↓
           MariaDB            validated financial context
                                      ↓
@@ -14,7 +14,7 @@ Angular → Spring Boot → loopback FastAPI Monitor / Advisor
                       validated facts, hypotheses and actions
 ```
 
-Spring Boot owns authentication, merchant authorization, database access and authoritative financial calculations. The Python prototype works on caller-supplied aggregates and observations. Run development and provider checks with fictional data.
+Spring Boot owns authentication, merchant authorization, database access, and aggregation of recorded transactions. FastAPI analyzes the authorized ledger snapshot it receives. Run development and provider checks with fictional data.
 
 ## Setup and run
 
@@ -53,7 +53,7 @@ Google documents structured JSON generation for Gemini 3.8 Flash. [Gemini 3.8 Fl
 
 Both internal requests include a `context` object. Use `TND`, integer millimes with 1 TND equal to 1,000 millimes, and inclusive dates in `YYYY-MM-DD` format. The context contains:
 
-- `business.activity_type` and `current`, including `period.start`, `period.end`, `period.cadence`, recorded `revenue_millimes`, `expenses_millimes`, and `coverage` (`complete`, `partial` or `unknown`).
+- `business.activity_type` and `current`, including `period.start`, `period.end`, `period.cadence`, recorded `revenue_millimes`, `expenses_millimes`, and `coverage` (`complete`, `partial` or `unknown`). Optional `ledger_coverage: "complete"` indicates the upstream queried the full ledger window while the completeness of actual merchant activity can remain unknown.
 - Optional `expense_breakdown` keyed by category code, `transaction_count`, `justified_count`, and `longest_recording_gap_days`. An omitted field means the information is unavailable. Explicit zero is a value.
 - Up to 24 non-overlapping `history` periods preceding current and up to 2,000 optional `transactions`. Supply date, direction, category and recorded amount for observations. Their counts and direction totals must fit the corresponding period aggregate.
 
@@ -97,7 +97,7 @@ Scenario calculations report `scenario.calculation_source: DETERMINISTIC` and ma
 - **Cash flow and revenue.** Current recorded totals, expenses as a share of revenue, absolute and percentage period changes, consecutive negative flows and revenue declines, revenue coefficient of variation and net-flow standard deviation.
 - **Expense drivers.** Recorded category amounts, composition, recurrence, and signed contributions to a positive total expense increase. Categories can offset one another, so a contribution may exceed 100% or be negative. A category omitted from a period is treated as zero only when all the listed categories reconcile to the total. The residual reports change that cannot be allocated to comparable categories.
 - **Observations and documentation.** Recorded and supported counts, document coverage, unallocated categories, longest recording gap, days without entries when observations reconcile, and groups with matching date, direction, amount and category. Matching entries remain in the input and require review. Supporting documents describe documentation coverage. Days without entries leave actual activity unknown.
-- **Comparability.** Comparisons require adjacent periods of the same cadence with reported complete coverage and recorded activity. Weeks require seven days, custom periods require matching lengths, and months require full calendar months. A gap, partial period, unknown coverage or empty period breaks the series. Variability and recurring-category metrics require at least three periods. Percent changes require a positive preceding denominator. A missing measure is omitted.
+- **Comparability.** Comparisons require adjacent periods of the same cadence, recorded activity, and either reported complete coverage or a complete ledger snapshot for a closed window. Weeks require seven days, custom periods require matching lengths, and months require full calendar months. A gap, partial period, unknown coverage without a complete ledger snapshot, or empty period breaks the series. Variability and recurring-category metrics require at least three periods. Percent changes require a positive preceding denominator. A missing measure is omitted.
 - **Anomalies.** Period expense spikes use an upper-tail comparison with at least four prior adjacent comparable periods. Revenue changes use a two-sided comparison against the same history. Transaction anomalies compare same-direction, same-category observations to at least eight historical samples by default. Evidence reports the observed value, historical window, sample size, median, median absolute deviation (MAD) and method. A descriptive outlier merits review of the records and context.
 
 These figures describe recorded flows. Profit requires accounting data, available cash requires balances and obligations, and financing decisions require lender criteria.
@@ -134,15 +134,51 @@ An insight or Advisor answer reports `GROQ` or `GEMINI` when the selected provid
 
 The `mizan.groq`, `mizan.gemini` and `mizan.llm` INFO loggers record the selected provider, model, stage, HTTP status when available, elapsed attempt time, retries and validation outcome. The events distinguish valid JSON from accepted evidence references and record fallback separately. Logs omit credentials, raw provider errors, questions and evidence contents.
 
-## Spring Boot and Angular integration
+## Spring Boot merchant API
 
-Spring Boot should supply merchant-scoped coverage, period windows, recorded totals, category totals, document counts, derived recording gaps, and optionally observations that fit the aggregates. Align category IDs and definitions across periods. Provide consecutive periods at the requested cadence. Use a separate authorized data contract for balances, receivables and future obligations if those become available.
+Run Spring Boot and FastAPI on the same host. FastAPI keeps its loopback restriction. Spring Boot defaults to `http://127.0.0.1:8000` and a 70-second upstream timeout. Use `MIZAN_AI_BASE_URL` for an alternative numeric loopback origin and `MIZAN_AI_TIMEOUT_SECONDS` for a timeout from 1 to 180 seconds. Spring Boot reads MariaDB through its existing `DB_URL`, `DB_USER`, and `DB_PASSWORD` configuration and validates the existing schema on startup. Configure `JWT_SECRET` with a Base64-encoded key of at least 32 bytes.
 
-To replace the Python prototype calculations, expose the period comparison and streak results, revenue and flow variability, category shares and contributions, documentation and duplicate indicators, robust anomaly reference statistics, and fixed-input scenario results under the same `Evidence` contract. Retain the comparison periods, units, method, sample size, and stable reference IDs. Pattern detection and the interpretation provider consume that evidence contract.
+Authenticate using `POST /api/auth/login`, then send the returned token as a bearer JWT to:
 
-Angular can render the Monitor’s ordered `insights` as cards. Join `evidence_refs` against response evidence; show the metric, period, category, raw value, unit and relevant limitations. Money is recorded in millimes; percentages and other Decimal quantities can appear as JSON strings to preserve precision. Display `observed_facts`, `hypotheses`, `missing_information` and `recommended_actions` using their statement kinds. Show evidence quality and source separately and use the top-level clarification for the next interaction. The Advisor also includes its referenced evidence and optional scenario evidence and assumptions. Future Profession-Aware AI can extend the interpretation catalog, and future Voice AI can render the same statements and evidence.
+| Endpoint | Request body |
+| --- | --- |
+| `POST /api/ai/monitor/analyze` | Optional `month` (ISO `YYYY-MM`), `historyMonths` (0–24, default 6), `language` (`fr` or `en`), and `maxInsights` (1–11, default 3). Send `{}` to use all defaults. |
+| `POST /api/ai/advisor/ask` | Optional `month`, `historyMonths` and `language`, required `question`, and optional `history` (up to six turns), `previousInsightId` and `scenario`. A structured `scenario` accepts `target`, optional `category`, and one of `changeMillimes` and `changePercent`. |
 
-The previously verified local MariaDB 10.11.15 schema contains `users`, `businesses`, `transactions`, `evidence`, `financial_profiles`, and `sharing_consents`. The AI service uses no direct database connection.
+Example requests using a locally exported `MIZAN_JWT`:
+
+```bash
+curl --fail-with-body http://127.0.0.1:8081/api/ai/monitor/analyze \
+  -H "Authorization: Bearer ${MIZAN_JWT}" -H 'Content-Type: application/json' \
+  --data '{"month":"2026-05","historyMonths":3,"language":"fr"}'
+
+curl --fail-with-body http://127.0.0.1:8081/api/ai/advisor/ask \
+  -H "Authorization: Bearer ${MIZAN_JWT}" -H 'Content-Type: application/json' \
+  --data '{"month":"2026-05","question":"Et si mes ventes baissaient de 15 % ?"}'
+```
+
+Spring Security checks the JWT signature, issuer, and applicable time claims. Spring Boot derives the user ID from the token subject and resolves the business with `BusinessRepository.findByUserId`. The AI endpoints assemble the financial context on the server. The transaction and dashboard routes also use the JWT subject for ownership. Spring Boot passes validated FastAPI responses through after checking the expected response fields and top-level evidence references. It returns 401 for missing or invalid identity, 404 for a missing business, 400 for invalid inputs, and 422 when the ledger contains unsupported monetary values. Upstream failures return sanitized 502, 503 or 504 responses.
+
+### Financial input mapping
+
+The bridge uses a date-bounded, business-scoped projection from `TransactionRepository.findLedgerByBusinessAndPeriod`. The existing dashboard aggregates are lifetime totals. The bridge reads transaction rows for the requested period and leaves stored financial profiles and profile-sharing consent records outside the merchant analysis flow.
+
+| FastAPI input | Spring Boot and MariaDB source | Transformation and data limits |
+| --- | --- | --- |
+| `context.business.activity_type` | `Business.activityType`, `businesses.activity_type` | Uses the business attached to the JWT subject through `businesses.user_id`. An empty value is rendered as unknown. Business names, identifiers and owner details are omitted. |
+| `context.currency`, period revenue and expenses | `transactions.currency`, `type`, `amount_millimes` | Sum by recorded `REVENUE` and `EXPENSE`. The database stores integer millimes already. Non-TND rows, negative amounts, and totals outside the AI contract are rejected. |
+| `current.period`, `history[].period` | Request options and `transactions.transaction_date` | Inclusive calendar dates in Africa/Tunis. The default is the previous completed month. A requested current month ends today and stays partial. An empty historical month is omitted and breaks comparisons. |
+| `coverage`, `ledger_coverage` | Date bounds and the successful scoped ledger query | Closed windows have unknown business coverage and a complete ledger query. Current open windows stay partial. Completeness of the business’s actual records is unavailable. |
+| `expense_breakdown` | `transactions.category` for expense rows | Maps existing categorical codes, including `STOCK_PURCHASE` → `stock_purchases` and `SALARIES` → `payroll`. Unknown categories remain in expense totals and outside the breakdown. |
+| `transaction_count` | Non-deleted transaction rows in the window | Counts each database row once. Individual entries with matching attributes remain separate because the ledger has no duplicate-resolution status. |
+| `justified_count` | `evidence.transaction_id` | Counts a transaction once when a linked document record exists. A provenance label by itself does not count. Association establishes document coverage and leaves document authenticity unknown. |
+| `longest_recording_gap_days` | Distinct `transaction_date` days | Counts the longest stretch without ledger entries, including the edges of each window. Missing entries leave actual business activity unknown. |
+| `transactions` | Projection of date, direction, category and amount | Includes the full observation set up to 2,000 entries. Larger windows still return exact aggregates and omit observations. Descriptions, raw input, files and identifiers are omitted. |
+| `language`, `max_insights`, `question`, `history`, `previous_insight_id`, `scenario` | Authenticated request only | Defaults and bounds match the FastAPI contract. Conversation is request-scoped. The backend sends these fields to loopback FastAPI. The provider receives bounded signals and evidence under the privacy rules above. |
+
+`transactions.deleted_at` implements soft deletion. The current schema has non-null dates and a recorded direction, but no distinct refund, pending, canceled, or reversal state. The bridge follows the existing ledger semantics. It excludes soft-deleted records, and does not invent adjustments for statuses the schema cannot express. Available balances, unpaid obligations, stock quantities, supplier metadata and ledger completeness are unavailable in this contract. The integration uses existing tables without migrations.
+
+Angular can render ordered Monitor insights and join their `evidence_refs` to response evidence. The Advisor keeps observed facts, scenario assumptions, simulated results and user declarations in separate groups. Amounts use integer millimes and Decimal values such as percentages may serialize as strings.
 
 ## Tests
 
@@ -150,7 +186,9 @@ The previously verified local MariaDB 10.11.15 schema contains `users`, `busines
 pytest -q
 ```
 
-The default suite uses fictional data and mocked provider responses. To run one live Groq interpretation of the fictional Monitor fixture, set your key locally and run:
+The default Python suite uses fictional data and mocked provider responses. Run `mvn test` from `backend/` to verify the Spring Boot JWT gateway, ledger aggregation and wire contract against H2 and a loopback FastAPI stub. For an end-to-end check with FastAPI running, use `LLM_PROVIDER=none` for the Python process and run `mvn -Dtest=FinancialAiIntegrationTest -Dmizan.test.fastapi-url=http://127.0.0.1:8000 test` from `backend/`. The Java test seeds fictional values in its isolated test database.
+
+To run one live Groq interpretation of the fictional Monitor fixture, set your key locally and run:
 
 ```bash
 MIZAN_RUN_LIVE_GROQ=1 pytest -q tests/test_groq.py::test_live_groq_financial_interpretation
