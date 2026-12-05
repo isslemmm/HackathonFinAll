@@ -4,3 +4,4 @@ uvicorn
 httpx
 pytest
 python-dotenv
+google-genai>=2.19,<4

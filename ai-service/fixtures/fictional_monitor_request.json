@@ -1,0 +1,28 @@
+{
+  "language": "en",
+  "context": {
+    "business": {"activity_type": "Grocery store"},
+    "currency": "TND",
+    "current": {
+      "period": {"start": "2026-05-01", "end": "2026-05-31", "cadence": "month"},
+      "coverage": "complete",
+      "revenue_millimes": 8100000,
+      "expenses_millimes": 5720000,
+      "expense_breakdown": {"stock_purchases": 5000000, "rent": 500000, "utilities": 220000},
+      "transaction_count": 35,
+      "justified_count": 6,
+      "longest_recording_gap_days": 1
+    },
+    "history": [
+      {
+        "period": {"start": "2026-04-01", "end": "2026-04-30", "cadence": "month"},
+        "coverage": "complete",
+        "revenue_millimes": 7900000,
+        "expenses_millimes": 3820000,
+        "expense_breakdown": {"stock_purchases": 3300000, "rent": 400000, "utilities": 120000},
+        "transaction_count": 34,
+        "justified_count": 15
+      }
+    ]
+  }
+}
