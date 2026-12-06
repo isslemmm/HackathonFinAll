@@ -362,6 +362,36 @@ class FinancialAiIntegrationTest {
                 .map(row -> row.path("value").asLong()).toList();
     }
 
+    @Test
+    void forwardsOptionalConversationClaimsSeparatelyFromTheMerchantLedger() throws Exception {
+        String body = """
+            {"month":"2026-05","language":"fr","question":"Je prevois recevoir 1000 DT cette semaine.",
+             "history":[{"role":"advisor","text":"Quels paiements et encaissements attendez-vous cette semaine ?"}],
+             "conversationState":{"baseline_start":"2026-05-01","baseline_end":"2026-05-31",
+               "topic":"cashflow","focus":"expected_payments","awaiting":"expected_flows","notes":[],
+               "forecast_horizon":"this_week","facts":[{"key":"expected_payments","value":800000,
+                 "provenance":"USER_ASSUMPTION","horizon":"this_week","timing":"unknown",
+                 "source_text":"Paiement prevu de 800 DT.","declared_on":"%s"}]}}
+            """.formatted(LocalDate.now(ZoneId.of("Africa/Tunis")));
+        var response = request("/api/ai/advisor/ask", "POST", body, token, "202");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        if (stub != null) {
+            var outbound = LAST_REQUEST.get();
+            assertThat(outbound.path("conversation_state").path("baseline_start").asText()).isEqualTo("2026-05-01");
+            assertThat(outbound.path("conversation_state").path("facts").get(0).path("value").asLong()).isEqualTo(800000);
+            assertThat(outbound.path("context").path("current").path("revenue_millimes").asLong()).isEqualTo(8100000);
+            assertThat(outbound.path("context").path("current").path("expenses_millimes").asLong()).isEqualTo(5720000);
+        } else {
+            assertThat(evidenceValues(JSON.readTree(response.body()), "expected_net_movement")).containsExactly(200000L);
+        }
+        assertThat(contexts.build(101, YearMonth.of(2026, 5), 0).current().revenueMillimes()).isEqualTo(8100000);
+        assertThat(request("/api/ai/advisor/ask", "POST", body.replace("USER_ASSUMPTION", "OBSERVED_FACT"), token, null).statusCode()).isEqualTo(400);
+        var inconsistent = request("/api/ai/advisor/ask", "POST", body.replace("USER_ASSUMPTION", "UNKNOWN"), token, null);
+        assertThat(inconsistent.statusCode()).isEqualTo(400);
+        assertThat(inconsistent.body()).doesNotContain("800000", "Paiement prevu", "source_text");
+        assertThat(request("/api/ai/advisor/ask", "POST", body.replace("800000", "1000000000000001"), token, null).statusCode()).isEqualTo(400);
+    }
+
     private HttpResponse<String> request(String path, String method, String body, String bearer, String merchant)
             throws IOException, InterruptedException {
         var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));

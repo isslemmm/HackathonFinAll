@@ -28,6 +28,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -55,13 +56,51 @@ public class FinancialAiController {
             @NotBlank @Size(max = 1000) String question,
             @Size(max = 6) List<@NotNull @Valid Turn> history,
             @Size(max = 100) String previousInsightId,
-            @Valid Scenario scenario
+            @Valid Scenario scenario,
+            @Valid ConversationState conversationState
     ) {}
 
     public record Turn(
             @NotNull @Pattern(regexp = "merchant|advisor") String role,
             @NotBlank @Size(max = 500) String text
     ) {}
+
+    public record ConversationFact(
+            @NotNull @Pattern(regexp = "expected_receipts|expected_payments|available_cash|debt_balance|monthly_repayment|fixed_charges|stock_purchase|customer_delay_days") String key,
+            @Min(0) @Max(1_000_000_000_000_000L) Long value,
+            @NotNull @Pattern(regexp = "USER_ASSUMPTION|UNKNOWN") String provenance,
+            @NotNull @Pattern(regexp = "this_week|next_week|monthly|one_time|unspecified") String horizon,
+            @NotNull @Pattern(regexp = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|unknown") String timing,
+            @JsonProperty("source_text") @NotNull @Size(max = 240) String sourceText,
+            @JsonProperty("declared_on") @NotNull LocalDate declaredOn
+    ) {
+        @AssertTrue(message = "Inconsistent conversation declaration")
+        @JsonIgnore
+        public boolean isConsistent() {
+            return "UNKNOWN".equals(provenance) == (value == null)
+                    && (!"customer_delay_days".equals(key) || value == null || value <= 366);
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ConversationState(
+            @JsonProperty("baseline_start") @NotNull LocalDate baselineStart,
+            @JsonProperty("baseline_end") @NotNull LocalDate baselineEnd,
+            @NotNull @Size(max = 8) List<@NotNull @Valid ConversationFact> facts,
+            @NotNull @Pattern(regexp = "cashflow|debt|inventory|bank_balance|overview|expenses|revenue|documentation|clarify|general") String topic,
+            @Pattern(regexp = "expected_receipts|expected_payments|available_cash|debt_balance|monthly_repayment|fixed_charges|stock_purchase|customer_delay_days|revenue|expenses") String focus,
+            @Pattern(regexp = "expected_flows|available_cash|has_debt|repayment_schedule|stock_cost|horizon|clarify") String awaiting,
+            @Size(max = 3) List<@NotNull @Pattern(regexp = "supplier_advance|uncertain_receipts|declared_debt_exists") String> notes,
+            @JsonProperty("forecast_horizon") @Pattern(regexp = "this_week|next_week|monthly|one_time|unspecified") String forecastHorizon
+    ) {
+        @AssertTrue(message = "Invalid conversation window or duplicate fields")
+        @JsonIgnore
+        public boolean isConsistent() {
+            return baselineStart != null && baselineEnd != null && !baselineEnd.isBefore(baselineStart)
+                    && facts != null && facts.stream().allMatch(java.util.Objects::nonNull)
+                    && facts.stream().map(ConversationFact::key).distinct().count() == facts.size();
+        }
+    }
 
     public record Scenario(
             @NotNull @Pattern(regexp = "revenue|expenses|expense_category|one_time_expense") String target,
@@ -84,7 +123,8 @@ public class FinancialAiController {
 
     private record AdvisorRequest(
             FinancialContext context, String language, String question, List<Turn> history,
-            @JsonProperty("previous_insight_id") String previousInsightId, ScenarioRequest scenario
+            @JsonProperty("previous_insight_id") String previousInsightId, ScenarioRequest scenario,
+            @JsonProperty("conversation_state") ConversationState conversationState
     ) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -108,7 +148,7 @@ public class FinancialAiController {
         var adjustment = scenario == null ? null : new ScenarioRequest(
                 scenario.target(), scenario.category(), scenario.changeMillimes(), scenario.changePercent());
         return ai.advisor(new AdvisorRequest(context, language(input.language()), input.question(),
-                input.history() == null ? List.of() : input.history(), input.previousInsightId(), adjustment));
+                input.history() == null ? List.of() : input.history(), input.previousInsightId(), adjustment, input.conversationState()));
     }
 
     private static String language(String language) {
