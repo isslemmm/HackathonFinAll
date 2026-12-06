@@ -33,7 +33,7 @@ The Chromium cache is user-scoped by default. Set `MIZAN_CHROMIUM_PATH` (mapped 
 
 `POST /api/financial-passports` accepts `periodStart` and `periodEnd` and returns HTTP 201 with persisted metrics, SHA-256 and a download URL. `GET /api/financial-passports` lists the authenticated merchant's snapshots. `GET /api/financial-passports/{profileId}/pdf` returns `application/pdf` with attachment headers, or 404 for a foreign/missing profile. All three routes require a valid bearer JWT; the subject selects the user and the server resolves that user's business. Client business IDs and `X-Merchant-Id` cannot select another ledger. Physical storage paths are omitted from API responses.
 
-Existing `/api/auth`, `/api/transactions`, `/api/dashboard`, and `/api/ai` contracts remain available. Angular currently has a disabled passport button on the dashboard, with no passport API or download integration.
+Existing `/api/auth`, `/api/transactions`, `/api/dashboard`, and `/api/ai` contracts remain available. Angular's existing dashboard passport entry opens the authenticated `/financial-passport` page with period selection, generation, returned metrics, immutable history and JWT-authenticated Blob downloads. See the [frontend instructions](../frontend/mizan-frontend/README.md#financial-passport).
 
 ## Validate
 

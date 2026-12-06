@@ -1,0 +1,119 @@
+<div class="container page passport-page">
+  <nav class="breadcrumb small" aria-label="Fil d’Ariane">
+    <a routerLink="/dashboard">Tableau de bord</a><span aria-hidden="true">/</span><span aria-current="page">Passeport financier</span>
+  </nav>
+  <header class="page-head">
+    <h1>Passeport financier</h1>
+    <p>Un document synthétique qui présente l’activité financière enregistrée de votre commerce.</p>
+  </header>
+
+  <section class="card card-accent" aria-labelledby="periodTitle">
+    <h2 id="periodTitle">Choisir une période</h2>
+    <p class="muted small" id="periodHelp">Les dates de début et de fin sont incluses. Le PDF est établi à partir de tes écritures enregistrées.</p>
+    <form (ngSubmit)="generate()" novalidate [attr.aria-busy]="generating()">
+      <div class="form-grid period-fields">
+        <div class="field">
+          <label for="passportStart">Date de début</label>
+          <input id="passportStart" name="periodStart" class="input" type="date" required
+            [ngModel]="periodStart()" (ngModelChange)="periodStart.set($event)" [disabled]="generating()"
+            [attr.aria-invalid]="submitted() && !startValid()" aria-describedby="startError periodHelp" />
+          <span id="startError" class="error-text">@if (submitted() && !startValid()) { Choisis une date de début valide. }</span>
+        </div>
+        <div class="field">
+          <label for="passportEnd">Date de fin</label>
+          <input id="passportEnd" name="periodEnd" class="input" type="date" required
+            [ngModel]="periodEnd()" (ngModelChange)="periodEnd.set($event)" [disabled]="generating()"
+            [attr.aria-invalid]="submitted() && (!endValid() || reversed())" aria-describedby="endError periodHelp" />
+          <span id="endError" class="error-text">
+            @if (submitted() && !endValid()) { Choisis une date de fin valide. }
+            @else if (submitted() && reversed()) { La date de fin doit être égale ou postérieure à la date de début. }
+          </span>
+        </div>
+      </div>
+      <div class="row form-actions">
+        <button type="submit" class="btn btn-primary" [disabled]="generating()">
+          @if (generating()) { <span class="spinner" aria-hidden="true"></span> Génération en cours… }
+          @else { Générer mon passeport }
+        </button>
+        <span class="hint" role="status">@if (generating()) { La préparation du PDF peut prendre quelques instants. }</span>
+      </div>
+    </form>
+    @if (generationError()) { <p class="alert alert-error generation-error" role="alert">{{ generationError() }}</p> }
+  </section>
+
+  @if (generated(); as passport) {
+    <section class="card card-accent gold generated-passport" aria-labelledby="generatedTitle">
+      <div class="row between">
+        <div>
+          <p class="success-label" role="status">Ton passeport a été généré.</p>
+          <h2 id="generatedTitle">Du {{ date(passport.periodStart) }} au {{ date(passport.periodEnd) }}</h2>
+        </div>
+        <span class="badge badge-in">PDF prêt à télécharger</span>
+      </div>
+      <div class="stats">
+        <article class="card card-accent stat"><h3>Revenus enregistrés</h3><p>{{ amount(passport.metrics.totalRevenueMillimes) | tnd }}</p></article>
+        <article class="card card-accent burgundy stat expense"><h3>Dépenses enregistrées</h3><p>{{ amount(passport.metrics.totalExpenseMillimes) | tnd }}</p></article>
+        <article class="card card-accent gold stat"><h3>Flux net enregistré</h3><p>{{ amount(passport.metrics.netFlowMillimes) | tnd }}</p></article>
+      </div>
+      <dl class="snapshot-details small">
+        <div><dt>Transactions</dt><dd>{{ count(passport.metrics.transactionCount) }}</dd></div>
+        <div><dt>Généré le <span class="muted">(heure de Tunis)</span></dt><dd>{{ date(passport.generatedAt, true) }}</dd></div>
+        <div><dt>Version</dt><dd>{{ passport.engineVersion }}</dd></div>
+      </dl>
+      <button type="button" class="btn btn-secondary" (click)="download(passport)" [disabled]="downloadingId() !== null" data-testid="download-generated">
+        @if (downloadingId() === passport.id) { <span class="spinner" aria-hidden="true"></span> Téléchargement… }
+        @else { Télécharger le PDF }
+      </button>
+    </section>
+  }
+
+  <aside class="method-note small">
+    Le flux net correspond aux revenus moins les dépenses enregistrées. Il ne représente ni un bénéfice comptable ni un solde disponible.
+    Chaque passeport conserve les données de sa génération ; les écritures ajoutées ensuite ne modifient pas les anciens documents.
+  </aside>
+
+  <div aria-live="polite" aria-atomic="true">
+    @if (downloadNotice()) { <p class="alert alert-success" role="status">{{ downloadNotice() }}</p> }
+  </div>
+  @if (downloadError()) { <p class="alert alert-error" role="alert">{{ downloadError() }}</p> }
+
+  <section class="history-section" aria-labelledby="historyTitle" [attr.aria-busy]="historyLoading()">
+    <div class="row between history-heading">
+      <div><h2 id="historyTitle">Mes passeports</h2><p class="muted small">Tes documents précédents, du plus récent au plus ancien.</p></div>
+      <button type="button" class="btn btn-outline btn-sm" (click)="refreshHistory()" [disabled]="historyLoading()">Actualiser</button>
+    </div>
+    @if (historyLoading()) { <p class="muted" role="status"><span class="spinner" aria-hidden="true"></span> Chargement de l’historique…</p> }
+    @if (historyError()) { <p class="alert alert-error" role="alert">{{ historyError() }}</p> }
+    @if (history().length) {
+      <ol class="passport-list">
+        @for (passport of history(); track passport.id) {
+          <li class="card history-item" [attr.data-passport-id]="passport.id">
+            <div class="row between">
+              <div>
+                <h3>Du {{ date(passport.periodStart) }} au {{ date(passport.periodEnd) }}</h3>
+                <p class="muted small">Généré le {{ date(passport.generatedAt, true) }} (Tunis) · Version {{ passport.engineVersion }} · N° {{ passport.id }}</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" (click)="download(passport)" [disabled]="downloadingId() !== null"
+                [attr.aria-label]="'Télécharger le PDF du passeport n° ' + passport.id">
+                @if (downloadingId() === passport.id) { <span class="spinner" aria-hidden="true"></span> Téléchargement… }
+                @else { Télécharger le PDF }
+              </button>
+            </div>
+            <dl class="history-metrics">
+              <div><dt>Revenus enregistrés</dt><dd>{{ amount(passport.metrics.totalRevenueMillimes) | tnd }}</dd></div>
+              <div class="expense"><dt>Dépenses enregistrées</dt><dd>{{ amount(passport.metrics.totalExpenseMillimes) | tnd }}</dd></div>
+              <div><dt>Flux net enregistré</dt><dd>{{ amount(passport.metrics.netFlowMillimes) | tnd }}</dd></div>
+              <div><dt>Transactions</dt><dd>{{ count(passport.metrics.transactionCount) }}</dd></div>
+            </dl>
+          </li>
+        }
+      </ol>
+    } @else if (!historyLoading() && !historyError()) {
+      <div class="card empty">
+        <h3>Ton premier passeport commence ici</h3>
+        <p>Vous n’avez pas encore généré de passeport financier.</p>
+        <button type="button" class="btn btn-secondary" (click)="focusPeriod()">Choisir ma période</button>
+      </div>
+    }
+  </section>
+</div>
