@@ -69,7 +69,9 @@ export function passportError(error: unknown, action: 'generate' | 'history' | '
   if (error instanceof HttpErrorResponse) {
     if (error.status === 401) return 'Ta session a expiré. Reconnecte-toi pour continuer.';
     if (error.status === 403) return 'Tu n’as pas accès à ce passeport financier.';
-    if (error.status === 404) return 'Ce passeport n’est pas disponible.';
+    if (error.status === 404) return action === 'download'
+      ? 'Ce passeport n’est pas disponible.'
+      : 'Le service de passeports financiers est indisponible pour le moment.';
     if (error.status === 400 || error.status === 422) return 'Vérifie les dates de la période demandée.';
     if (error.status === 503 && action === 'generate') return 'Le service de génération PDF est temporairement indisponible.';
     if ([502, 503, 504].includes(error.status)) return 'Le service est temporairement indisponible. Réessaie dans un instant.';

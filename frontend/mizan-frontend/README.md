@@ -50,3 +50,9 @@ npm.cmd run test:e2e:passport
 The test-only browser transport proxy forwards the app's configured `localhost:8081` requests to the real isolated backend on `18081`. It supplies no mock API responses and does not change production API_URL or interrupt an existing backend on 8081. It verifies real login, the existing dashboard entry, generation, history after reload, prior snapshot retention, a browser PDF download and matching SHA-256, mobile overflow, another merchant's 404 and anonymous 401. No AI request is made. PDF, desktop/mobile/empty screenshots and non-secret verification metadata are retained in ignored `test-results/`. Browser traces are disabled to avoid recording bearer headers.
 
 On Windows, use `npm.cmd` if the local PowerShell execution policy blocks `npm.ps1`.
+
+### Passport API returns 404 after updating the backend
+
+Restart the existing Spring Boot instance after a backend merge. Compiling or testing new controllers does not reload a process that was already running. Stop it in its original terminal and run `.\mvnw.cmd spring-boot:run` again from `backend/`, retaining its existing DB/JWT environment. Do not change the JWT secret just to restart the server.
+
+A 404 on `POST /api/financial-passports` or the history collection means the passport API is unavailable on the backend being contacted; it does not mean an individual passport is missing. A 404 on `GET /api/financial-passports/{id}/pdf` remains the neutral response for a foreign/missing passport or missing stored PDF. The opt-in browser test's isolated backend on port 18081 does not update another backend already running on 8081.

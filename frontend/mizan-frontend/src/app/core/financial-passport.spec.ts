@@ -211,6 +211,7 @@ describe('Financial Passport merchant experience', () => {
 
   it.each([
     [400, 'Vérifie les dates'], [403, 'Tu n’as pas accès'],
+    [404, 'Le service de passeports financiers est indisponible pour le moment.'],
     [503, 'Le service de génération PDF est temporairement indisponible.'],
     [500, 'Impossible de générer le passeport'], [502, 'Le service est temporairement indisponible'],
   ])('handles generation HTTP %s without exposing internals or keeping the form disabled', async (status, message) => {
@@ -227,12 +228,16 @@ describe('Financial Passport merchant experience', () => {
     requests.expectOne(endpoint).flush({}, { status: 400, statusText: 'Bad Request' });
   });
 
-  it('shows history failure separately from an empty history and supports retry', async () => {
+  it.each([
+    [500, 'Impossible de charger l’historique'],
+    [404, 'Le service de passeports financiers est indisponible pour le moment.'],
+  ])('shows history HTTP %s separately from an empty history and supports retry', async (status, message) => {
     signIn();
     const fixture = await show(FinancialPassportPage);
-    requests.expectOne(endpoint).flush({}, { status: 500, statusText: 'Failure' });
+    requests.expectOne(endpoint).flush({}, { status, statusText: 'Failure' });
     await stabilize(fixture);
-    expect(fixture.nativeElement.textContent).toContain('Impossible de charger l’historique');
+    expect(fixture.nativeElement.textContent).toContain(message);
+    expect(fixture.nativeElement.textContent).not.toContain('Ce passeport n’est pas disponible.');
     expect(fixture.nativeElement.textContent).not.toContain('Vous n’avez pas encore');
     element<HTMLButtonElement>(fixture, '.history-heading button').click();
     requests.expectOne(endpoint).flush([passport]);
