@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { map, throwError } from 'rxjs';
 import { API_URL } from './config';
 import { validCategory } from './categories';
-import { AdvisorReport, AdvisorTurn, Dashboard, DraftLine, MonitorReport, Transaction, TxType } from './models';
+import { AdvisorConversationState, AdvisorReport, AdvisorTurn, Dashboard, DraftLine, MonitorReport, Transaction, TxType } from './models';
 import { tndToMillimes } from './money';
 
 let uid = 0;
@@ -52,8 +52,10 @@ export class ApiService {
     return this.http.post<MonitorReport>(`${API_URL}/api/ai/monitor/analyze`, { month });
   }
 
-  askAdvisor(month: string, question: string, history: AdvisorTurn[]) {
-    return this.http.post<AdvisorReport>(`${API_URL}/api/ai/advisor/ask`, { month, question, history });
+  askAdvisor(month: string, question: string, history: AdvisorTurn[], conversationState?: AdvisorConversationState | null) {
+    return this.http.post<AdvisorReport>(`${API_URL}/api/ai/advisor/ask`, {
+      month, question, history, ...(conversationState ? { conversationState } : {}),
+    });
   }
 }
 

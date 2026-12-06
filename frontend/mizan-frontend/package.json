@@ -8,6 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:e2e:passport": "playwright test",
+    "test:e2e:advisor": "playwright test e2e/contextual-advisor.spec.ts",
     "serve:ssr:mizan-frontend": "node dist/mizan-frontend/server/server.mjs"
   },
   "private": true,

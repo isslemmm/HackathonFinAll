@@ -11,7 +11,7 @@ import { Header } from '../shared/header';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 import { API_URL } from './config';
-import { AdvisorReport, FinancialEvidence, FinancialStatement, MonitorReport } from './models';
+import { AdvisorConversationState, AdvisorReport, FinancialEvidence, FinancialStatement, MonitorReport } from './models';
 import { completedReportingMonth } from './reporting-period';
 
 const monitorEndpoint = `${API_URL}/api/ai/monitor/analyze`;
@@ -183,7 +183,7 @@ describe('Financial Monitor and Assistant', () => {
       enter(fixture, '#assistantQuestion', question);
       submit(fixture);
       const call = requests.expectOne(advisorEndpoint);
-      expect(call.request.body.history[1]).toEqual({ role: 'advisor', text: reply.answer });
+      expect(call.request.body.history[1]).toEqual({ role: 'advisor', text: reply.answer + '\n' + reply.follow_up_question });
       call.flush(reply);
       await stabilize(fixture);
     }
@@ -264,5 +264,69 @@ describe('Financial Monitor and Assistant', () => {
     const next = requests.expectOne(advisorEndpoint);
     expect(next.request.body.history).toEqual([]);
     next.flush(reply);
+  });
+
+  it('preserves the preceding follow-up after a long answer and carries bounded assumption state', async () => {
+    signIn();
+    const fixture = await show(Assistant);
+    const state: AdvisorConversationState = {
+      baseline_start: '2026-05-01', baseline_end: '2026-05-31', topic: 'cashflow',
+      focus: null, awaiting: 'expected_flows', notes: [], facts: [], forecast_horizon: 'this_week',
+    };
+    enter(fixture, '#assistantQuestion', 'Comment améliorer ma trésorerie ?');
+    submit(fixture);
+    requests.expectOne(advisorEndpoint).flush({ ...reply, answer: 'Un constat financier. '.repeat(50),
+      follow_up_question: 'Quels paiements et encaissements attendez-vous cette semaine ?', conversation_state: state });
+    await stabilize(fixture);
+    enter(fixture, '#assistantQuestion', 'Je prévois un paiement de 800 DT et un encaissement de 1 000 DT.');
+    submit(fixture);
+    const next = requests.expectOne(advisorEndpoint);
+    expect(next.request.body.history[1].text).toHaveLength(500);
+    expect(next.request.body.history[1].text).toContain('Quels paiements et encaissements attendez-vous cette semaine ?');
+    expect(next.request.body.conversationState).toEqual(state);
+    next.flush(reply);
+    await stabilize(fixture);
+    enter(fixture, '#reportingMonth', '2026-04');
+    await stabilize(fixture);
+    enter(fixture, '#assistantQuestion', 'Et maintenant ?');
+    submit(fixture);
+    const switched = requests.expectOne(advisorEndpoint);
+    expect(switched.request.body.conversationState).toBeUndefined();
+    expect(switched.request.body.history).toEqual([]);
+    switched.flush(reply);
+  });
+
+  it('hides blank limitations and duplicate actions, and shows conversational projections', async () => {
+    signIn();
+    const fixture = await show(Assistant);
+    enter(fixture, '#assistantQuestion', 'Paiement 800 DT et encaissement 1 000 DT cette semaine.');
+    submit(fixture);
+    requests.expectOne(advisorEndpoint).flush({ ...reply,
+      answer: 'Vérifiez le calendrier des échéances.', follow_up_question: ' ', limitations: ['', ' ', null],
+      recommended_actions: [statement('RECOMMENDED_ACTION', ' '), statement('RECOMMENDED_ACTION', 'Vérifiez le calendrier des échéances.')],
+      simulated_results: [statement('SIMULATED_RESULT', 'Mouvement net prévisionnel : 200 DT.'), statement('SIMULATED_RESULT', '')],
+      user_assumptions: [statement('USER_ASSUMPTION', 'Paiements prévus : 800 DT.')],
+    });
+    await stabilize(fixture);
+    const bubble = element(fixture, '.advisor');
+    expect(bubble.textContent).toContain('Projection sous hypothèses');
+    expect(bubble.textContent).toContain('200 DT');
+    expect(bubble.textContent).not.toContain('Actions recommandées');
+    expect(bubble.textContent).not.toContain('Limites de la réponse');
+    expect(bubble.textContent).not.toContain('Pour aller plus loin');
+    expect([...bubble.querySelectorAll('li')].every(item => !!item.textContent?.trim())).toBe(true);
+  });
+
+  it('restores a typed draft when the Advisor returns a malformed response', async () => {
+    signIn();
+    const fixture = await show(Assistant);
+    const text = 'Je rembourse 500 DT par mois.';
+    enter(fixture, '#assistantQuestion', text);
+    submit(fixture);
+    requests.expectOne(advisorEndpoint).flush({ answer: null });
+    await stabilize(fixture);
+    expect(element<HTMLTextAreaElement>(fixture, '#assistantQuestion').value).toBe(text);
+    expect(element(fixture, '[role=alert]').textContent).toContain('Impossible de terminer');
+    expect(element(fixture, '[role=log]').textContent?.trim()).toBe('');
   });
 });

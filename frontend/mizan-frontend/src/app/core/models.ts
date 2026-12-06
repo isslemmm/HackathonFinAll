@@ -107,6 +107,26 @@ export interface AdvisorReport {
   generation_source: GenerationSource;
   interpretation_status: 'NOT_REQUESTED' | 'ACCEPTED' | 'FALLBACK';
   scenario: { kind: 'SCENARIO'; calculation_source: 'DETERMINISTIC' } | null;
+  conversation_state?: AdvisorConversationState | null;
+}
+
+export type AdvisorFactKey = 'expected_receipts' | 'expected_payments' | 'available_cash' | 'debt_balance'
+  | 'monthly_repayment' | 'fixed_charges' | 'stock_purchase' | 'customer_delay_days';
+
+export interface AdvisorConversationState {
+  baseline_start: string;
+  baseline_end: string;
+  topic: 'cashflow' | 'debt' | 'inventory' | 'bank_balance' | 'overview' | 'expenses' | 'revenue' | 'documentation' | 'clarify' | 'general';
+  focus: AdvisorFactKey | 'revenue' | 'expenses' | null;
+  awaiting: 'expected_flows' | 'available_cash' | 'has_debt' | 'repayment_schedule' | 'stock_cost' | 'horizon' | 'clarify' | null;
+  notes: ('supplier_advance' | 'uncertain_receipts' | 'declared_debt_exists')[];
+  forecast_horizon?: 'this_week' | 'next_week' | 'monthly' | 'one_time' | 'unspecified';
+  facts: {
+    key: AdvisorFactKey; value: number | null; provenance: 'USER_ASSUMPTION' | 'UNKNOWN';
+    horizon: 'this_week' | 'next_week' | 'monthly' | 'one_time' | 'unspecified';
+    timing: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday' | 'unknown';
+    source_text: string; declared_on: string;
+  }[];
 }
 
 export interface AdvisorTurn {

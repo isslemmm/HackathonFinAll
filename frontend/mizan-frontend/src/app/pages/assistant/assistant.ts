@@ -1,10 +1,11 @@
 import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { finalize, Subscription } from 'rxjs';
+import { finalize, map, Subscription } from 'rxjs';
 import { ApiService, financialError, todayIso } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { AdvisorReport, AdvisorTurn } from '../../core/models';
+import { AdvisorConversationState, AdvisorReport, AdvisorTurn } from '../../core/models';
+import { advisorHistoryText, meaningfulAdvisorReply } from '../../core/advisor-conversation';
 import { completedReportingMonth, validReportingMonth } from '../../core/reporting-period';
 import { ReportingPeriod } from '../../shared/reporting-period';
 
@@ -26,6 +27,7 @@ export class Assistant {
   private readonly injector = inject(Injector);
   private readonly conversation = viewChild<ElementRef<HTMLElement>>('conversation');
   private request?: Subscription;
+  private conversationState: AdvisorConversationState | null = null;
 
   protected readonly month = signal(completedReportingMonth());
   protected readonly currentMonth = todayIso().slice(0, 7);
@@ -47,6 +49,13 @@ export class Assistant {
       this.request?.unsubscribe();
       this.reset();
     });
+    afterNextRender(() => {
+      const element = this.conversation()?.nativeElement;
+      if (!element || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => { element.scrollTop = element.scrollHeight; });
+      observer.observe(element);
+      this.destroy.onDestroy(() => observer.disconnect());
+    }, { injector: this.injector });
   }
 
   protected selectMonth(month: string) {
@@ -80,19 +89,21 @@ export class Assistant {
     const question = draft.trim();
     const history: AdvisorTurn[] = this.exchanges().slice(-3).flatMap(({ question, reply }) => [
       { role: 'merchant' as const, text: this.historyText(question) },
-      { role: 'advisor' as const, text: this.historyText(reply.answer) },
+      { role: 'advisor' as const, text: advisorHistoryText(reply) },
     ]);
     this.error.set('');
     this.draft.set('');
     this.pending.set(question);
     this.scrollToLatest();
 
-    this.request = this.api.askAdvisor(this.month(), question, history).pipe(
+    this.request = this.api.askAdvisor(this.month(), question, history, this.conversationState).pipe(
+      map(meaningfulAdvisorReply),
       takeUntilDestroyed(this.destroy),
       finalize(() => this.pending.set(null)),
     ).subscribe({
       next: reply => {
         if (this.auth.merchant() !== merchant) return;
+        this.conversationState = reply.conversation_state ?? null;
         this.exchanges.update(exchanges => [...exchanges, { question, reply }]);
         this.scrollToLatest();
       },
@@ -105,6 +116,7 @@ export class Assistant {
   }
 
   private reset() {
+    this.conversationState = null;
     this.exchanges.set([]);
     this.draft.set('');
     this.error.set('');
@@ -117,7 +129,7 @@ export class Assistant {
   private scrollToLatest() {
     afterNextRender(() => {
       const element = this.conversation()?.nativeElement;
-      if (element) element.scrollTop = element.scrollHeight;
+      if (element) requestAnimationFrame(() => { element.scrollTop = element.scrollHeight; });
     }, { injector: this.injector });
   }
 }

@@ -108,7 +108,7 @@ class StructuredInterpreter:
     async def interpret(self, package: dict) -> Interpretation | None:
         return await self._interpret(package, attempts=2)
 
-    async def _interpret(self, package: dict, attempts: int) -> Interpretation | None:
+    async def _interpret(self, package: dict, attempts: int, response_type=Interpretation):
         stage = package.get("mode", "interpretation")
         if not self._api_key:
             diagnostic("KEY_MISSING", stage=stage, provider=self.source, model=self.model)
@@ -146,7 +146,7 @@ class StructuredInterpreter:
                 status = 200
                 try:
                     if text and len(text) <= 12_000:
-                        output = Interpretation.model_validate_json(text)
+                        output = response_type.model_validate_json(text)
                         diagnostic("STRUCTURED_OUTPUT_VALID", stage=stage, attempt=attempt, status=status,
                                    provider=self.source, model=self.model,
                                    duration_ms=round((loop.time() - started) * 1000))

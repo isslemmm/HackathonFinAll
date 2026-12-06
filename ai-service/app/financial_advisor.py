@@ -11,6 +11,7 @@ from .llm_client import Interpreter, provider_source
 from .scenario_simulator import ScenarioUnavailable
 from .scenario_response import scenario_response
 from .schemas import AdvisorRequest, AdvisorResponse, Language, ScenarioRequest, Statement
+from .conversational_advisor import attach_ledger_state, conversational_reply
 
 
 COVERED: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, str]]] = {
@@ -183,8 +184,15 @@ def decision_text(
 async def advise(
     request: AdvisorRequest, thresholds: PatternThresholds, interpreter: Interpreter,
 ) -> AdvisorResponse:
+    analysis = analyze(request.context, request.language, thresholds)
+    conversational = await conversational_reply(request, analysis, interpreter)
+    if conversational is not None:
+        return conversational
+    return attach_ledger_state(request, await ledger_reply(request, analysis, interpreter))
+
+
+async def ledger_reply(request: AdvisorRequest, analysis: Analysis, interpreter: Interpreter) -> AdvisorResponse:
     context, language = request.context, request.language
-    analysis = analyze(context, language, thresholds)
     question = normalize(request.question)
     if request.scenario is not None:
         return render_scenario(request, request.scenario, analysis)

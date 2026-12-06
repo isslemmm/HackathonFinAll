@@ -5,3 +5,4 @@ httpx
 pytest
 python-dotenv
 google-genai>=2.19,<4
+tzdata>=2025.2

@@ -160,6 +160,60 @@ class ScenarioRequest(Contract):
         return self
 
 
+FactKey = Literal['expected_receipts', 'expected_payments', 'available_cash', 'debt_balance',
+                  'monthly_repayment', 'fixed_charges', 'stock_purchase', 'customer_delay_days']
+Horizon = Literal['this_week', 'next_week', 'monthly', 'one_time', 'unspecified']
+DialogueTopic = Literal['cashflow', 'debt', 'inventory', 'bank_balance', 'overview',
+                        'expenses', 'revenue', 'documentation', 'clarify', 'general']
+
+
+class ConversationFact(Contract):
+    key: FactKey
+    value: Money | None = None
+    provenance: Literal['USER_ASSUMPTION', 'UNKNOWN'] = 'USER_ASSUMPTION'
+    horizon: Horizon = 'unspecified'
+    timing: Literal['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'unknown'] = 'unknown'
+    source_text: str = Field(max_length=240)
+    declared_on: date
+
+    @field_validator('declared_on', mode='before')
+    @classmethod
+    def iso_date(cls, value):
+        return parse_date(value)
+
+    @model_validator(mode='after')
+    def consistent_provenance(self):
+        if (self.provenance == 'UNKNOWN') != (self.value is None):
+            raise ValueError('Unknown declarations cannot contain a known value')
+        if self.key == 'customer_delay_days' and self.value is not None and self.value > 366:
+            raise ValueError('Customer delay exceeds the supported date window')
+        return self
+
+
+class ConversationState(Contract):
+    baseline_start: date
+    baseline_end: date
+    facts: list[ConversationFact] = Field(default_factory=list, max_length=8)
+    topic: DialogueTopic = 'general'
+    focus: FactKey | Literal['revenue', 'expenses'] | None = None
+    awaiting: Literal['expected_flows', 'available_cash', 'has_debt', 'repayment_schedule', 'stock_cost', 'horizon', 'clarify'] | None = None
+    notes: list[Literal['supplier_advance', 'uncertain_receipts', 'declared_debt_exists']] = Field(default_factory=list, max_length=3)
+    forecast_horizon: Horizon = 'unspecified'
+
+    @field_validator('baseline_start', 'baseline_end', mode='before')
+    @classmethod
+    def iso_date(cls, value):
+        return parse_date(value)
+
+    @model_validator(mode='after')
+    def unique_facts(self):
+        if len({fact.key for fact in self.facts}) != len(self.facts):
+            raise ValueError('Conversation facts must have unique keys')
+        if self.baseline_end < self.baseline_start:
+            raise ValueError('Invalid conversation baseline')
+        return self
+
+
 class AdvisorRequest(Contract):
     question: str = Field(min_length=1, max_length=1000)
     context: FinancialContext
@@ -167,6 +221,7 @@ class AdvisorRequest(Contract):
     previous_insight_id: str | None = Field(default=None, max_length=100)
     language: Language = "fr"
     scenario: ScenarioRequest | None = None
+    conversation_state: ConversationState | None = None
 
 
 class Evidence(Contract):
@@ -250,3 +305,19 @@ class AdvisorResponse(Contract):
     follow_up_question: str | None = None
     scenario: ScenarioResult | None = None
     generation_source: Source = "DETERMINISTIC_FALLBACK"
+    conversation_state: ConversationState | None = None
+
+    @model_validator(mode='after')
+    def meaningful_sections(self):
+        self.limitations = list(dict.fromkeys(value.strip() for value in self.limitations if value.strip()))
+        for name in ('user_assumptions', 'simulated_results', 'user_declarations', 'observed_facts',
+                     'hypotheses', 'missing_information', 'recommended_actions'):
+            rows, seen = [], set()
+            for row in getattr(self, name):
+                text = row.text.strip()
+                if text and text.casefold() not in seen:
+                    rows.append(row.model_copy(update={'text': text}))
+                    seen.add(text.casefold())
+            setattr(self, name, rows)
+        self.follow_up_question = self.follow_up_question.strip() if self.follow_up_question else None
+        return self

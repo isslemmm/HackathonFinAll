@@ -1,8 +1,10 @@
+import asyncio
 import json
 
 import httpx
 
 from .llm_client import ProviderRequestError, StructuredInterpreter, SYSTEM_INSTRUCTION, configured_timeout, setting
+from .dialogue_contract import DialoguePlan, DialogueWording, UNDERSTAND_INSTRUCTION, WORDING_INSTRUCTION, strict_schema
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -42,16 +44,35 @@ class GroqInterpreter(StructuredInterpreter):
     def total_budget(self) -> float:
         return self.timeout_seconds
 
+    async def understand_dialogue(self, package: dict) -> DialoguePlan | None:
+        return await self._dialogue_output(package, DialoguePlan)
+
+    async def word_dialogue(self, package: dict) -> DialogueWording | None:
+        return await self._dialogue_output(package, DialogueWording)
+
+    async def _dialogue_output(self, package, response_type):
+        # At most two stages of twenty seconds fit within the existing Spring timeout.
+        try:
+            async with asyncio.timeout(min(self.timeout_seconds, 20)):
+                return await self._interpret(package, attempts=1, response_type=response_type)
+        except TimeoutError:
+            return None
+
     async def _generate(self, package: dict) -> str | None:
         strict = self.model in STRICT_MODELS
-        instruction = SYSTEM_INSTRUCTION
+        mode = package.get('mode')
+        dialogue = mode in ('advisor_dialogue_plan', 'advisor_dialogue_wording')
+        schema = (strict_schema(DialoguePlan if mode == 'advisor_dialogue_plan' else DialogueWording)
+                  if dialogue else WIRE_SCHEMA)
+        instruction = ((UNDERSTAND_INSTRUCTION if mode == 'advisor_dialogue_plan' else WORDING_INSTRUCTION)
+                       if dialogue else SYSTEM_INSTRUCTION)
         response_format = {"type": "json_object"}
         if strict:
             response_format = {"type": "json_schema", "json_schema": {
-                "name": "mizan_interpretation", "strict": True, "schema": WIRE_SCHEMA,
+                "name": "mizan_interpretation", "strict": True, "schema": schema,
             }}
         else:
-            instruction += " Return a JSON object with this schema: " + json.dumps(WIRE_SCHEMA)
+            instruction += " Return a JSON object with this schema: " + json.dumps(schema)
         body = {
             "model": self.model,
             "messages": [
@@ -59,7 +80,7 @@ class GroqInterpreter(StructuredInterpreter):
                 {"role": "user", "content": json.dumps(package, ensure_ascii=True)},
             ],
             "response_format": response_format,
-            "max_completion_tokens": 4096,
+            "max_completion_tokens": 1600 if dialogue else 4096,
         }
         if strict:
             body["reasoning_effort"] = "low"
