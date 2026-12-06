@@ -100,7 +100,7 @@ public class SecurityConfig {
             List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
         );
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
 
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();

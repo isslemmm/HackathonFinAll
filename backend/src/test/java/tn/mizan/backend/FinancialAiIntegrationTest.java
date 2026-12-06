@@ -50,6 +50,10 @@ class FinancialAiIntegrationTest {
     private PasswordEncoder passwords;
     @Autowired
     private FinancialContextService contexts;
+    @Autowired
+    private tn.mizan.backend.service.FinancialEngineService financialEngine;
+    @Autowired
+    private org.springframework.security.oauth2.jwt.JwtEncoder jwtEncoder;
     private final HttpClient http = HttpClient.newHttpClient();
     private String token;
 
@@ -90,8 +94,8 @@ class FinancialAiIntegrationTest {
 
         String mariaDb = System.getProperty("mizan.test.mariadb-url");
         if (mariaDb != null) {
-            if (!mariaDb.matches("jdbc:mariadb://127\\.0\\.0\\.1:[1-9][0-9]*/mizan_integration_test")) {
-                throw new IllegalArgumentException("Use a disposable loopback mizan_integration_test database");
+            if (!mariaDb.matches("jdbc:mariadb://127\\.0\\.0\\.1:[1-9][0-9]*/(?:mizan_integration_test|mizan_m4_demo_gateway_[A-Za-z0-9_]+)")) {
+                throw new IllegalArgumentException("Use a disposable loopback integration or mizan_m4_demo_gateway_<suffix> database");
             }
             registry.add("spring.datasource.url", () -> mariaDb);
             registry.add("spring.datasource.driver-class-name", () -> "org.mariadb.jdbc.Driver");
@@ -103,6 +107,7 @@ class FinancialAiIntegrationTest {
             registry.add("spring.datasource.url",
                     () -> "jdbc:h2:mem:financial-ai;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
         }
+        registry.add("mizan.storage.path", () -> "target/financial-ai-passport-storage");
     }
 
     @AfterAll
@@ -114,6 +119,11 @@ class FinancialAiIntegrationTest {
 
     @BeforeAll
     void seedAndLogin() throws Exception {
+        if (System.getProperty("mizan.test.mariadb-url") == null) {
+            // MariaDB JSON is LONGTEXT. H2's native JSON instead quotes JDBC strings.
+            // Match the real text binding when testing persisted passport history.
+            jdbc.execute("alter table financial_profiles alter column metrics_json clob");
+        }
         for (int id : new int[]{101, 202}) {
             jdbc.update("insert into users (id, full_name, email, password_hash, created_at) values (?, ?, ?, ?, CURRENT_TIMESTAMP)",
                     id, "Fictional merchant " + id, "fixture" + id + "@example.test", passwords.encode("fixture-login"));
@@ -169,6 +179,15 @@ class FinancialAiIntegrationTest {
         assertThat(context.history()).hasSize(1);
         assertThat(context.history().get(0).revenueMillimes()).isEqualTo(7_900_000);
         assertThat(context.transactions()).hasSize(6);
+        var summary = financialEngine.calculate(101, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31));
+        assertThat(summary.totalRevenueMillimes()).isEqualTo(context.current().revenueMillimes());
+        assertThat(summary.totalExpenseMillimes()).isEqualTo(context.current().expensesMillimes());
+        assertThat(summary.transactionCount()).isEqualTo(context.current().transactionCount());
+        // Passport provenance labels and linked evidence measure different things.
+        assertThat(summary.byProvenance().get(tn.mizan.backend.entity.Transaction.Provenance.JUSTIFIEE).transactionCount())
+                .isEqualTo(1);
+        assertThat(summary.byProvenance().get(tn.mizan.backend.entity.Transaction.Provenance.JUSTIFIEE).expenseMillimes())
+                .isEqualTo(720_000); // The evidence-backed row is instead the 5,000,000 stock purchase.
     }
 
     @Test
@@ -250,6 +269,90 @@ class FinancialAiIntegrationTest {
             }
         } finally {
             MODE.set("ok");
+        }
+    }
+
+    @Test
+    void registersAuthenticatesRecordsAndDownloadsOnlyTheOwnersRealPassport() throws Exception {
+        // Deliberately offset the identity sequences: a JWT subject is a user ID.
+        jdbc.update("insert into users (full_name,email,password_hash,created_at) values ('Fictional spacer','spacer@example.test',?,CURRENT_TIMESTAMP)",
+                passwords.encode("fixture-spacer"));
+        String registration = """
+            {"fullName":"Fictional integration merchant","email":"workflow@example.test","password":"fixture-workflow",
+             "businessName":"Fictional workflow shop","activityType":"Grocery store","governorate":"Tunis","activityStartYear":2020}
+            """;
+        var registered = request("/api/auth/register", "POST", registration, null, null);
+        assertThat(registered.statusCode()).as(registered.body()).isEqualTo(201);
+        var merchant = JSON.readTree(registered.body());
+        assertThat(merchant.path("userId").asInt()).isNotEqualTo(merchant.path("businessId").asInt());
+        assertThat(request("/api/auth/register", "POST", registration, null, null).statusCode()).isEqualTo(409);
+        assertThat(request("/api/auth/login", "POST",
+                "{\"email\":\"workflow@example.test\",\"password\":\"wrong-password\"}", null, null).statusCode()).isEqualTo(401);
+        var login = request("/api/auth/login", "POST",
+                "{\"email\":\"workflow@example.test\",\"password\":\"fixture-workflow\"}", null, null);
+        assertThat(login.statusCode()).isEqualTo(200);
+        String ownToken = JSON.readTree(login.body()).path("token").asText();
+        for (String tx : new String[]{
+                "{\"type\":\"REVENUE\",\"amountMillimes\":12345,\"category\":\"SALES\",\"transactionDate\":\"2026-05-01\"}",
+                "{\"type\":\"EXPENSE\",\"amountMillimes\":2345,\"category\":\"RENT\",\"transactionDate\":\"2026-05-31\"}"}) {
+            assertThat(request("/api/transactions", "POST", tx, ownToken, "101").statusCode()).isEqualTo(201);
+        }
+        var rows = request("/api/transactions", "GET", null, ownToken, "101");
+        assertThat(rows.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(rows.body())).hasSize(2);
+        var dashboard = request("/api/dashboard", "GET", null, ownToken, "101");
+        assertThat(dashboard.statusCode()).isEqualTo(200);
+        var totals = JSON.readTree(dashboard.body());
+        assertThat(totals.path("totalRevenusMillimes").asLong()).isEqualTo(12345);
+        assertThat(totals.path("totalDepensesMillimes").asLong()).isEqualTo(2345);
+        assertThat(totals.path("fluxNetMillimes").asLong()).isEqualTo(10000);
+        String passportInput = "{\"periodStart\":\"2026-05-01\",\"periodEnd\":\"2026-05-31\",\"businessId\":101}";
+        var passport = request("/api/financial-passports", "POST", passportInput, ownToken, "101");
+        assertThat(passport.statusCode()).as(passport.body()).isEqualTo(201);
+        var generated = JSON.readTree(passport.body());
+        assertThat(generated.path("metrics").path("businessId").asInt()).isEqualTo(merchant.path("businessId").asInt());
+        assertThat(generated.path("metrics").path("totalRevenueMillimes").asLong()).isEqualTo(12345);
+        assertThat(generated.path("metrics").path("netFlowMillimes").asLong()).isEqualTo(10000);
+        String download = generated.path("downloadUrl").asText();
+        var pdf = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + download))
+                .header("Authorization", "Bearer " + ownToken).build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(pdf.statusCode()).isEqualTo(200);
+        assertThat(pdf.headers().firstValue("Content-Type")).contains("application/pdf");
+        assertThat(pdf.headers().firstValue("Content-Disposition").orElseThrow()).contains("attachment", ".pdf");
+        assertThat(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(pdf.body())))
+                .isEqualTo(generated.path("pdfSha256").asText());
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf.body())) {
+            assertThat(document.getNumberOfPages()).isEqualTo(4);
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document))
+                    .contains("Fictional workflow shop", "12,345 TND", "2,345 TND", "10,000 TND")
+                    .doesNotContain("Fictional shop 101", "8 100,000 TND");
+        }
+        var history = request("/api/financial-passports", "GET", null, ownToken, null);
+        assertThat(history.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(history.body())).hasSize(1);
+        assertThat(request(download, "GET", null, token, null).statusCode()).isEqualTo(404);
+        for (String path : new String[]{"/api/transactions", "/api/dashboard", "/api/financial-passports", download}) {
+            assertThat(request(path, "GET", null, null, "101").statusCode()).isEqualTo(401);
+            assertThat(request(path, "GET", null, "not-a-jwt", "101").statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void expiredWrongIssuerAndInvalidSubjectTokensCannotSelectFinancialData() throws Exception {
+        var now = java.time.Instant.now();
+        for (var claims : new org.springframework.security.oauth2.jwt.JwtClaimsSet[]{
+                org.springframework.security.oauth2.jwt.JwtClaimsSet.builder().issuer("mizan-api").subject("101")
+                        .issuedAt(now.minusSeconds(7200)).expiresAt(now.minusSeconds(3600)).build(),
+                org.springframework.security.oauth2.jwt.JwtClaimsSet.builder().issuer("other-issuer").subject("101")
+                        .issuedAt(now).expiresAt(now.plusSeconds(3600)).build(),
+                org.springframework.security.oauth2.jwt.JwtClaimsSet.builder().issuer("mizan-api").subject("invalid")
+                        .issuedAt(now).expiresAt(now.plusSeconds(3600)).build()}) {
+            String invalid = jwtEncoder.encode(org.springframework.security.oauth2.jwt.JwtEncoderParameters.from(
+                    org.springframework.security.oauth2.jwt.JwsHeader.with(org.springframework.security.oauth2.jose.jws.MacAlgorithm.HS256).build(),
+                    claims)).getTokenValue();
+            assertThat(request("/api/financial-passports", "GET", null, invalid, null).statusCode()).isEqualTo(401);
+            assertThat(request("/api/ai/monitor/analyze", "POST", "{}", invalid, null).statusCode()).isEqualTo(401);
+            assertThat(request("/api/ai/advisor/ask", "POST", "{\"question\":\"How are sales?\"}", invalid, null).statusCode()).isEqualTo(401);
         }
     }
 

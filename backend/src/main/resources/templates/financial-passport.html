@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>Financial Passport — MIZAN</title>
+  <style th:utext="${styles}"></style>
+</head>
+<body>
+<main>
+  <section class="report-page overview">
+    <div class="brand-row"><div class="brand"><span class="brand-mark">M</span><span>MIZAN</span></div><span class="edition">FINANCIAL PASSPORT <b>·</b> ÉDITION 01</span></div>
+    <div class="eyebrow">RAPPORT FINANCIER</div>
+    <h1>Synthèse financière</h1>
+    <div class="business-block"><div><h2 th:text="${businessName}">Commerce</h2><p th:text="${businessDescription}">Activité · Gouvernorat</p></div><div class="period-chip"><span>PÉRIODE ANALYSÉE</span><strong th:text="${periodLabel}">Période</strong></div></div>
+
+    <div class="kpi-grid">
+      <article class="kpi revenue"><span>REVENUS</span><strong th:text="${revenue}">0,000 TND</strong><small>Entrées enregistrées</small></article>
+      <article class="kpi expense"><span>DÉPENSES</span><strong th:text="${expenses}">0,000 TND</strong><small>Sorties enregistrées</small></article>
+      <article class="kpi flow"><span>FLUX NET</span><strong th:text="${netFlow}">0,000 TND</strong><small>Revenus moins dépenses</small></article>
+    </div>
+
+    <div class="activity-strip"><div><strong th:text="${transactionCount}">0</strong><span>transactions</span></div><div><strong th:text="${revenueCount}">0</strong><span>revenus</span></div><div><strong th:text="${expenseCount}">0</strong><span>dépenses</span></div><div class="generated"><span>GÉNÉRÉ LE</span><strong th:text="${generatedAt}">—</strong></div></div>
+
+    <div class="section-heading"><div><span class="section-index">01</span><h3>Provenance des enregistrements</h3></div><p>Origine renseignée dans le registre</p></div>
+    <div class="provenance-grid">
+      <article class="provenance-card" th:each="source : ${provenance}"><div class="source-heading"><span class="source-dot" th:classappend="${source.justified} ? ' justified' : ''"></span><h4 th:text="${source.label}">Provenance</h4><strong><span th:text="${source.count}">0</span><small> opérations</small></strong></div><div class="source-values"><div><span>Revenus</span><b th:text="${source.revenue}">0,000 TND</b></div><div><span>Dépenses</span><b th:text="${source.expenses}">0,000 TND</b></div></div></article>
+    </div>
+    <p class="subtle-note">La provenance JUSTIFIÉE est une étiquette du registre ; elle ne vérifie ni la présence ni l’authenticité d’une pièce.</p>
+  </section>
+
+  <section class="report-page performance">
+    <div class="page-kicker"><span>MIZAN <b>·</b> FINANCIAL PASSPORT</span><span>02 — PERFORMANCE</span></div>
+    <h1>Performance financière</h1><p class="lead">Lecture mensuelle des montants enregistrés et comparaison historique des périodes.</p>
+
+    <div class="section-heading"><div><span class="section-index">02</span><h3>Évolution mensuelle</h3></div><p>Montants en TND</p></div>
+    <div class="chart-legend"><span><i class="legend-revenue"></i>Revenus</span><span><i class="legend-expense"></i>Dépenses</span><span class="legend-flow">Flux net indiqué sous chaque mois</span></div>
+    <div class="trend-chart">
+      <div class="chart-row" th:each="month : ${months}"><span class="chart-month" th:text="${month.label}">Mois</span><div class="chart-bars"><div class="bar-track"><i class="revenue-bar" th:style="${month.revenueStyle}"></i></div><div class="bar-track"><i class="expense-bar" th:style="${month.expenseStyle}"></i></div></div><span class="chart-flow" th:classappend="${month.netClass}" th:text="${month.net}">0,000 TND</span></div>
+      <p class="empty-state" th:if="${#lists.isEmpty(months)}">Aucune série mensuelle n’est disponible pour cette période.</p>
+    </div>
+    <div class="monthly-table-wrap"><table class="monthly-table"><thead><tr><th>Mois</th><th>Revenus</th><th>Dépenses</th><th>Flux net</th><th>Opérations</th></tr></thead><tbody><tr th:each="month : ${months}"><td th:text="${month.label}">Mois</td><td th:text="${month.revenue}">0</td><td th:text="${month.expenses}">0</td><td class="net-cell" th:classappend="${month.netClass}" th:text="${month.net}">0</td><td th:text="${month.count}">0</td></tr></tbody></table></div>
+
+    <div class="section-heading comparison-heading"><div><span class="section-index">03</span><h3>Comparaison des périodes</h3></div><p>Évolution historique, sans projection</p></div>
+    <div class="compare-periods"><span>PRÉCÉDENTE <b th:text="${previousPeriod}">—</b></span><span>ACTUELLE <b th:text="${currentPeriod}">—</b></span></div>
+    <div class="comparison-grid"><article class="comparison-card" th:each="metric : ${comparisons}"><span th:text="${metric.label}">Indicateur</span><b class="change" th:classappend="${metric.changeClass}" th:text="${metric.change}">0</b><small th:text="${metric.percentage}">—</small><div><span th:text="${metric.previous}">0</span><i>→</i><span th:text="${metric.current}">0</span></div></article></div>
+    <p class="footnote">Une hausse ou une baisse décrit uniquement la variation du montant. Elle ne constitue pas un jugement sur la performance du commerce.</p>
+  </section>
+
+  <section class="report-page breakdown">
+    <div class="page-kicker"><span>MIZAN <b>·</b> FINANCIAL PASSPORT</span><span>03 — ANALYSE PAR CATÉGORIE</span></div>
+    <h1>Analyse par catégorie</h1><p class="lead">Répartition des montants par type de transaction, à partir du snapshot du Financial Engine.</p>
+    <div class="category-columns">
+      <article class="category-panel revenue-panel"><div class="category-title"><div><span class="category-icon revenue-icon">↗</span><h2>Revenus</h2></div><span th:text="${revenue}">0 TND</span></div>
+        <div class="category-row" th:each="category : ${revenueCategories}"><div class="category-meta"><span th:text="${category.label}">Catégorie</span><b th:text="${category.amount}">0 TND</b></div><div class="category-track"><i th:style="${category.barStyle}"></i></div></div>
+        <p class="empty-state" th:if="${#lists.isEmpty(revenueCategories)}">Aucun revenu sur cette période.</p>
+        <div class="category-total"><span>Total revenus</span><strong th:text="${revenue}">0 TND</strong></div>
+      </article>
+      <article class="category-panel expense-panel"><div class="category-title"><div><span class="category-icon expense-icon">↘</span><h2>Dépenses</h2></div><span th:text="${expenses}">0 TND</span></div>
+        <div class="category-row" th:each="category : ${expenseCategories}"><div class="category-meta"><span th:text="${category.label}">Catégorie</span><b th:text="${category.amount}">0 TND</b></div><div class="category-track expense-track"><i th:style="${category.barStyle}"></i></div></div>
+        <p class="empty-state" th:if="${#lists.isEmpty(expenseCategories)}">Aucune dépense sur cette période.</p>
+        <div class="category-total"><span>Total dépenses</span><strong th:text="${expenses}">0 TND</strong></div>
+      </article>
+    </div>
+    <aside class="provenance-summary"><div><span class="section-index">04</span><h3>Lecture de la provenance</h3></div><p>Le snapshot fournit les totaux DECLARÉE / JUSTIFIÉE à l’échelle de la période, mais pas leur ventilation par catégorie. Aucune répartition par catégorie n’est estimée.</p><div class="provenance-mini"><article th:each="source : ${provenance}"><div><b th:text="${source.label}">Source</b><small><span th:text="${source.count}">0</span> opérations</small></div><p>Revenus <strong th:text="${source.revenue}">0 TND</strong></p><p>Dépenses <strong th:text="${source.expenses}">0 TND</strong></p></article></div></aside>
+    <div class="breakdown-total"><span>FLUX NET DE LA PÉRIODE</span><strong th:text="${netFlow}">0 TND</strong><small>Revenus − dépenses</small></div>
+  </section>
+
+  <section class="report-page methodology">
+    <div class="page-kicker"><span>MIZAN <b>·</b> FINANCIAL PASSPORT</span><span>04 — MÉTHODOLOGIE</span></div>
+    <div class="method-hero"><span>INFORMATION FINANCIÈRE STRUCTURÉE</span><h1>Méthodologie<br>& fiabilité</h1><p>Un état historique du registre du commerce, à la date de génération.</p></div>
+    <div class="scope-card"><div><span>PÉRIMÈTRE DU RAPPORT</span><strong th:text="${businessName}">Commerce</strong><small th:text="${businessDescription}">Activité · Gouvernorat</small></div><div><span>PÉRIODE COUVERTE</span><strong th:text="${periodLabel}">Période</strong><small><span th:text="${transactionCount}">0</span> transactions actives incluses</small></div></div>
+    <div class="method-section"><span class="method-index">01</span><div><h3>Indicateurs</h3><p><b>Revenus</b> et <b>dépenses</b> regroupent les transactions actives incluses dans la période. Les montants sont stockés en millimes entiers et affichés en dinars tunisiens (TND), avec trois décimales.</p><p><b>Flux net</b> = total des revenus − total des dépenses. Il décrit le registre et <strong>ne représente pas un bénéfice comptable</strong>, ni un solde disponible.</p></div></div>
+    <div class="method-section"><span class="method-index">02</span><div><h3>Origine des enregistrements</h3><p><b>Déclarée</b> : information saisie ou confirmée par le commerçant. Elle n’est pas nécessairement vérifiée de manière indépendante.</p><p><b>Justifiée</b> : provenance renseignée dans le registre ; présence et authenticité d’une pièce non vérifiées.</p></div></div>
+    <div class="method-section"><span class="method-index">03</span><div><h3>Périmètre et limites</h3><p>Les transactions supprimées logiquement sont exclues. Les bornes de dates sont inclusives et les données sont limitées au commerce indiqué.</p><p>Zéro écriture ne prouve pas une absence d’activité. Pourcentages indisponibles si la base est nulle ou négative. Les comparaisons décrivent le registre. Ce document ne produit ni prévision, ni score de crédit, ni évaluation de solvabilité.</p></div></div>
+    <div class="trace-card"><div><span>DATE DE GÉNÉRATION</span><strong th:text="${generatedAt}">—</strong></div><div><span>VERSION DU MOTEUR</span><strong th:text="${engineVersion}">1.0.0</strong></div><div><span>IDENTIFIANT DU COMMERCE</span><strong th:text="${businessId}">—</strong></div></div>
+    <p class="closing-note">Ce passeport est une représentation des données présentes dans le registre au moment de sa génération. Il ne constitue ni une attestation comptable ni une garantie d’exactitude des déclarations.</p>
+  </section>
+</main>
+</body>
+</html>
